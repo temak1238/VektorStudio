@@ -316,6 +316,10 @@ public sealed class ViewTests : IDisposable
         public bool Active;
         public void Running(string name, string text, DateTime startedUtc) { Active = true; if (_text != text) Log.Add($"läuft {name}: {_text = text}"); }
         public void Stopped() { Active = false; _text = null; }
+        public NotifierStatus Status = new(false, false, null);
+        public NotifierStatus Check() => Status;
+        public void Test() => Log.Add("Test");
+        public void OpenSettings() => Log.Add("Einstellungen");
         public void Finished(string name, string text, string? resultId) => Log.Add(resultId == null ? $"Fehler {name}: {text}" : $"fertig {name} {resultId}");
     }
 
@@ -332,10 +336,22 @@ public sealed class ViewTests : IDisposable
             var main = new MainView(store) { PollInterval = TimeSpan.FromMilliseconds(20), OfflineLimit = TimeSpan.FromMilliseconds(100), RetryInterval = TimeSpan.FromHours(1) };
             var win = new Window { Width = 1200, Height = 760, Content = main };
             win.Show(); main.Start();
+            Click(main, "MenuNotifier");
+            Assert.Contains("✗ Android zeigt", Get<TextBlock>(main, "NotifierText").Text);
+            Shot(win, "13-benachrichtigungen");
+            note.Status = new(true, true, "Dienst: kaputt");
+            Click(main, "NotifierTest");
+            Assert.Equal("Test", note.Log[^1]);
+            Assert.StartsWith("✓", Get<TextBlock>(main, "NotifierText").Text);
+            Assert.Contains("Dienst: kaputt", Get<TextBlock>(main, "NotifierText").Text);
+            Click(main, "NotifierClose");
+            note.Status = new(false, true, null);
+            main.HintDelay = TimeSpan.FromMilliseconds(50);
             await main.OpenAsync(new MemoryStream(TestImage()), "ball.png");
             Click(main, "ConvertButton");
             await Until(() => note.Log.Any(l => l.Contains("Wartet auf 2")), "Meldung zur Warteschlange");
             Assert.True(note.Active);
+            await Until(() => Get<TextBlock>(main, "Status").Text?.Contains("Benachrichtigungen sind aus") == true, "Hinweis");
             f.Job = FakeComfy.State.Done;
             await Until(() => !main.HasJob, "Ergebnis");
             Assert.False(note.Active);

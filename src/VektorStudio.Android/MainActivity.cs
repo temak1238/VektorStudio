@@ -16,6 +16,19 @@ namespace VektorStudio.Droid;
 public class MainActivity : AvaloniaMainActivity
 {
     internal const string ResultExtra = "ergebnis";
+    internal const int AskRunning = 4101, AskTest = 4102;
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AskTest)
+        {
+            if (grantResults is [Permission.Granted, ..]) JobService.ShowTest();
+            // Android zeigt die Frage nicht (mehr): direkt zu den Einstellungen
+            else if (OperatingSystem.IsAndroidVersionAtLeast(33) && !ShouldShowRequestPermissionRationale(Android.Manifest.Permission.PostNotifications)) VektorStudio.App.App.Notifier?.OpenSettings();
+        }
+        if (requestCode is AskTest or AskRunning) VektorStudio.App.App.NotifierChanged();
+    }
     /// <summary>Die App ist gerade zu sehen; null = im Hintergrund.</summary>
     internal static MainActivity? Visible { get; private set; }
 
@@ -23,6 +36,7 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnResume();
         Visible = this;
+        VektorStudio.App.App.NotifierChanged();
         JobService.ClearFinished();
     }
 

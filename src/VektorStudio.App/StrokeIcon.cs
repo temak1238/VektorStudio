@@ -34,6 +34,7 @@ public sealed class StrokeIcon : Control
         ["update"] = "M12 4V15M7.5 10.5L12 15L16.5 10.5M5 20H19",
         ["back"] = "M15 5L8 12L15 19",
         ["cut"] = "M8.5 8.5L20 18M8.5 15.5L20 6M3.5 7A3 3 0 1 0 9.5 7A3 3 0 1 0 3.5 7M3.5 17A3 3 0 1 0 9.5 17A3 3 0 1 0 3.5 17",
+        ["bell"] = "M6 17V11A6 6 0 0 1 18 11V17L20 19H4ZM10 21.5H14",
         ["trash"] = "M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16",
         ["server"] = "M4 4H20V11H4ZM4 13H20V20H4ZM8 7.4V7.6M8 16.4V16.6",
         ["clear"] = "M6 6L18 18M18 6L6 18",

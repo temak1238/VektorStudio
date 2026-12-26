@@ -19,6 +19,9 @@ public partial class App : Application
     /// <summary>Benachrichtigungen des Systems; null = gibt es hier nicht.</summary>
     public static IJobNotifier? Notifier { get; set; }
 
+    /// <summary>Erlaubnis oder Einstellungen können sich geändert haben.</summary>
+    public static void NotifierChanged() => _view?.ShowNotifier();
+
     /// <summary>Ergebnis aus einer Benachrichtigung öffnen.</summary>
     public static void OpenResult(string id)
     {

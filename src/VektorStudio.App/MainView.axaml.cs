@@ -121,6 +121,11 @@ public partial class MainView : UserControl
         AskNo.Click += (_, _) => _asking?.TrySetResult(false);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        MenuNotifier.IsVisible = App.Notifier != null;
+        MenuNotifier.Click += (_, _) => { MenuButton.Flyout?.Hide(); NotifierPanel.IsVisible = true; ShowNotifier(); };
+        NotifierTest.Click += (_, _) => { App.Notifier?.Test(); ShowNotifier(); };
+        NotifierSettings.Click += (_, _) => { App.Notifier?.OpenSettings(); ShowNotifier(); };
+        NotifierClose.Click += (_, _) => NotifierPanel.IsVisible = false;
         ScaleInput.ValueChanged += SetScale;
         ScaleInput.Value = s.Scale;
         ((Avalonia.Controls.Primitives.PopupFlyoutBase)MenuButton.Flyout!).Opening += (_, _) =>
@@ -152,6 +157,27 @@ public partial class MainView : UserControl
         if (_store == null) return;
         change(_store.Settings);
         _store.SaveSettings();
+    }
+
+    private bool _hinted;
+    internal TimeSpan HintDelay { get; set; } = TimeSpan.FromSeconds(6);
+
+    /// <summary>Sind Meldungen kurz nach dem Start immer noch aus (abgelehnt oder nie gefragt), einmal darauf hinweisen.</summary>
+    private async Task HintNotifierAsync()
+    {
+        if (_hinted || App.Notifier is not { } notifier) return;
+        _hinted = true;
+        await Task.Delay(HintDelay);
+        if (HasJob && !notifier.Check().Allowed) Say("Benachrichtigungen sind aus. Einschalten: ☰ → „Benachrichtigungen prüfen“.", 12);
+    }
+
+    internal void ShowNotifier()
+    {
+        if (!NotifierPanel.IsVisible || App.Notifier?.Check() is not { } s) return;
+        NotifierText.Text = (s.Allowed ? "✓ Benachrichtigungen sind erlaubt." : "✗ Android zeigt für VektorStudio keine Benachrichtigungen. „Testmeldung senden“ fragt nach der Erlaubnis; kommt keine Frage, in den Einstellungen einschalten.")
+            + "\n" + (s.Unrestricted ? "✓ Der Akkuverbrauch ist nicht eingeschränkt." : "✗ Das Energiesparen kann die App im Hintergrund beenden. In den Einstellungen unter „Akku“ auf „Nicht eingeschränkt“ stellen.")
+            + (s.Problem == null ? "" : "\n✗ " + s.Problem)
+            + "\n\nDie Meldung zum fertigen Bild kommt nur, wenn die App nicht zu sehen ist.";
     }
 
     private static Avalonia.Media.ScaleTransform? Zoom(double scale) => scale == 1 ? null : new(scale, scale);
@@ -243,6 +269,7 @@ public partial class MainView : UserControl
         // Ohne Zufall käme bei „Neue Variante“ dasselbe heraus
         if (variant) temperature = Math.Max(0.3, temperature);
         var options = new ConvertOptions(temperature, Lengths[Math.Max(0, LengthBox.SelectedIndex)].Tokens, temperature > 0 ? Random.Shared.NextInt64(1, int.MaxValue) : 0);
+        _ = HintNotifierAsync();
         await RunAsync(server, source, DateTime.UtcNow, true, (client, progress, ct) => client.ConvertAsync(source.Png, options, job =>
         {
             Dispatcher.UIThread.Post(() =>
