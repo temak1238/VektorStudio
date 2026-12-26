@@ -6,6 +6,7 @@ Wandelt Bilder auf dem eigenen [SwarmUI](https://github.com/mcmonkeyprojects/Swa
 - Bildtyp wählen (Grafik, Zeichnung, Foto) und zusehen, wie die SVG entsteht
 - Original und SVG mit einem Schieberegler vergleichen, zoomen und verschieben
 - als SVG oder PNG speichern, alle Ergebnisse bleiben im Verlauf
+- **für den Plotter exportieren** (z. B. Cricut Design Space): je Farbe eine Lage mit geschlossenen Schnittpfaden, Breite in Millimetern, Warnung bei zu dünnen Stegen und zu kleinen Teilen
 - die App darf währenddessen geschlossen werden, der Server rechnet weiter
 
 Am besten gelingen Logos, Diagramme und klare Zeichnungen. Fotos werden zu vereinfachten Illustrationen. Das Ergebnis schreibt ein Sprachmodell: Einzelheiten, Gesichter und Texte können vom Original abweichen.

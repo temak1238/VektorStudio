@@ -48,9 +48,9 @@ public sealed class ViewTests : IDisposable
         if (Environment.GetEnvironmentVariable("VEKTORSTUDIO_BILDER") is { Length: > 0 } dir) frame.Save(Path.Combine(dir, name + ".png"), new PngBitmapEncoderOptions());
     }
 
-    private static async Task Until(Func<bool> done, string what)
+    private static async Task Until(Func<bool> done, string what, int tries = 500)
     {
-        for (int i = 0; i < 500; i++) { if (done()) return; await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
+        for (int i = 0; i < tries; i++) { if (done()) return; await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
         Assert.Fail("Kam nicht: " + what);
     }
 
@@ -163,6 +163,45 @@ public sealed class ViewTests : IDisposable
         Click(main, "ConvertButton");
         await Until(() => Get<TextBlock>(main, "Status").Text!.Contains("keine brauchbare SVG"), "Fehlermeldung");
         Assert.False(main.IsRunning);
+        win.Close();
+    });
+
+    [Fact]
+    public Task Plotter_Fenster_mit_Lagen_und_Größe() => Run(async () =>
+    {
+        var store = new AppStore(_dir);
+        string svg = Environment.GetEnvironmentVariable("VEKTORSTUDIO_PLOTSVG") is { Length: > 0 } file ? File.ReadAllText(file) : FakeComfy.Svg;
+        store.Add("ball", SvgText.Clean(svg), TestImage());
+        var (main, win) = Open(store);
+        Get<ListBox>(main, "History").SelectedIndex = 0;
+        Click(main, "PlotButton");
+        Assert.True(Get<Grid>(main, "PlotPanel").IsVisible);
+        Assert.False(Get<Button>(main, "PlotSave").IsEnabled);
+        await Until(() => Get<Button>(main, "PlotSave").IsEnabled, "Schnittpfade", 3000);
+        int layers = main.CurrentPlot!.Layers.Count;
+        Assert.True(layers >= 2);
+        var list = Get<StackPanel>(main, "PlotLayers");
+        Assert.Equal(layers, list.Children.Count);
+        Shot(win, "6-plotter");
+
+        ((CheckBox)list.Children[0]).IsChecked = false;
+        Assert.Contains($"{layers - 1} Lage", Get<TextBlock>(main, "PlotInfo").Text);
+        Get<NumberSlider>(main, "PlotWidth").Value = 40;
+        Assert.False(Get<Button>(main, "PlotSave").IsEnabled);   // alte Größe nicht speichern
+        await Until(() => Get<Button>(main, "PlotSave").IsEnabled, "neue Größe", 3000);
+        Assert.Equal(40, main.CurrentPlot.WidthMm);
+        Assert.False(((CheckBox)list.Children[0]).IsChecked);    // Auswahl bleibt
+        Assert.Equal(40, new AppStore(_dir).Settings.PlotWidth);
+        Shot(win, "8-plotter-klein");
+        foreach (CheckBox c in list.Children) c.IsChecked = false;
+        Assert.False(Get<Button>(main, "PlotSave").IsEnabled);
+        foreach (CheckBox c in list.Children) c.IsChecked = true;
+
+        win.Width = 400; win.Height = 860;
+        await Task.Delay(50); Dispatcher.UIThread.RunJobs();
+        Shot(win, "7-plotter-handy");
+        Click(main, "PlotClose");
+        Assert.False(Get<Grid>(main, "PlotPanel").IsVisible);
         win.Close();
     });
 

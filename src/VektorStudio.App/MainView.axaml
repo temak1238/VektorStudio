@@ -80,6 +80,9 @@
                 <StackPanel Orientation="Horizontal" Spacing="10"><local:StrokeIcon Kind="save" /><TextBlock Text="SVG speichern" VerticalAlignment="Center" /></StackPanel>
               </Button>
               <Button x:Name="SavePng" Content="Als PNG speichern" />
+              <Button x:Name="PlotButton">
+                <StackPanel Orientation="Horizontal" Spacing="10"><local:StrokeIcon Kind="cut" /><TextBlock Text="Für den Plotter" VerticalAlignment="Center" /></StackPanel>
+              </Button>
               <Button x:Name="VariantButton" Content="Neue Variante" ToolTip.Tip="Dasselbe Bild noch einmal, mit etwas Zufall" />
             </StackPanel>
           </StackPanel>
@@ -114,9 +117,6 @@
           </ListBox>
         </Border>
 
-        <Border x:Name="StatusPill" Classes="float" Padding="18,10" MaxWidth="640" Margin="12,24,12,0" VerticalAlignment="Top" IsHitTestVisible="False" IsVisible="False">
-          <TextBlock x:Name="Status" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" />
-        </Border>
       </Grid>
     </Grid>
 
@@ -142,6 +142,46 @@
       </Border>
     </Border>
 
+    <!-- Plotter-Export -->
+    <Grid x:Name="PlotPanel" Grid.RowSpan="2" Background="{DynamicResource Ground}" RowDefinitions="64,*" IsVisible="False">
+      <Border Background="{DynamicResource Panel}">
+        <Grid ColumnDefinitions="Auto,*" Margin="8,0,12,0">
+          <Button x:Name="PlotClose" Classes="icon" VerticalAlignment="Center" ToolTip.Tip="Zurück" AutomationProperties.Name="Zurück"><local:StrokeIcon Kind="back" /></Button>
+          <TextBlock Grid.Column="1" Text="Für den Plotter" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+        </Grid>
+      </Border>
+      <Grid x:Name="PlotBody" Grid.Row="1" ColumnDefinitions="300,*" RowDefinitions="*,0">
+        <Border x:Name="PlotSide" Background="{DynamicResource Panel}">
+          <ScrollViewer>
+            <StackPanel Spacing="12" Margin="16,14">
+              <local:NumberSlider x:Name="PlotWidth" Label="Breite in mm" Minimum="10" Maximum="600" SliderMaximum="300" Value="100" />
+              <local:NumberSlider x:Name="PlotColors" Label="Höchstens Farben" Minimum="1" Maximum="12" SliderMaximum="12" Value="6" />
+              <local:NumberSlider x:Name="PlotDetail" Label="Kleinste Teile in mm²" Minimum="0" Maximum="100" SliderMaximum="20" Value="2" />
+              <CheckBox x:Name="PlotBackground" Content="Hintergrund weglassen" IsChecked="True" FontSize="15" FontWeight="SemiBold" />
+              <StackPanel>
+                <CheckBox x:Name="PlotUnderlap" Content="Lagen unterlegen" IsChecked="True" FontSize="15" FontWeight="SemiBold" />
+                <TextBlock Classes="dim" Text="Hintere Farben laufen 1 mm unter die vorderen, damit beim Kleben keine Lücken bleiben." />
+              </StackPanel>
+              <Separator />
+              <TextBlock x:Name="PlotInfo" Classes="dim" FontSize="14" />
+              <StackPanel x:Name="PlotLayers" Spacing="2" />
+              <TextBlock x:Name="PlotWarning" FontSize="14" TextWrapping="Wrap" IsVisible="False" />
+              <Button x:Name="PlotSave" Classes="accent" MinHeight="52" IsEnabled="False">
+                <StackPanel Orientation="Horizontal" Spacing="10"><local:StrokeIcon Kind="save" /><TextBlock Text="Schnittdatei speichern" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+        <Panel x:Name="PlotMain" Grid.Column="1">
+          <local:CompareView x:Name="PlotView" />
+          <ProgressBar x:Name="PlotBusy" IsIndeterminate="True" IsVisible="False" VerticalAlignment="Top" />
+        </Panel>
+      </Grid>
+    </Grid>
+
+    <Border x:Name="StatusPill" Classes="float" Padding="18,10" MaxWidth="640" Grid.RowSpan="2" Margin="12,84,12,0" VerticalAlignment="Top" ZIndex="2" IsHitTestVisible="False" IsVisible="False">
+      <TextBlock x:Name="Status" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" />
+    </Border>
     <!-- Rückfrage -->
     <Border x:Name="AskPanel" Grid.RowSpan="2" Classes="shade" IsVisible="False">
       <Border Classes="dialog" MaxWidth="480" Margin="12" VerticalAlignment="Center">

@@ -102,6 +102,7 @@ public partial class MainView : UserControl
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
         InitUpdate();
+        InitPlot(s);
         ShowState();
     }
 
@@ -327,24 +328,34 @@ public partial class MainView : UserControl
 
     private async Task SaveAsync(bool png)
     {
-        if (_svg is not { } svg || TopLevel.GetTopLevel(this) is not { } top) return;
-        string ext = png ? "png" : "svg";
-        var type = new FilePickerFileType(png ? "PNG-Bild" : "SVG-Grafik") { Patterns = ["*." + ext], MimeTypes = [png ? "image/png" : "image/svg+xml"] };
-        string name = string.Concat((_entry?.Name ?? _source?.Name ?? "Bild").Split(Path.GetInvalidFileNameChars()));
+        if (_svg is not { } svg) return;
+        string name = _entry?.Name ?? _source?.Name ?? "Bild";
+        var file = png
+            ? await SaveFileAsync("PNG-Bild", name, "png", () => (SvgImage.Load(svg) ?? throw new InvalidDataException("Die SVG lässt sich nicht zeichnen.")).ToPng(2048))
+            : await SaveFileAsync("SVG-Grafik", name, "svg", () => new System.Text.UTF8Encoding(false).GetBytes(svg));
+        if (file != null) Say($"Gespeichert: {file}");
+    }
+
+    /// <returns>Name der Datei; null = abgebrochen oder fehlgeschlagen (dann schon gemeldet).</returns>
+    private async Task<string?> SaveFileAsync(string kind, string name, string ext, Func<byte[]> content)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top) return null;
+        var type = new FilePickerFileType(kind) { Patterns = ["*." + ext], MimeTypes = [ext == "png" ? "image/png" : "image/svg+xml"] };
+        name = string.Concat(name.Split(Path.GetInvalidFileNameChars()));
         try
         {
             // Name ohne Endung, Avalonia hängt sie selbst an
-            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = ext.ToUpperInvariant() + " speichern", SuggestedFileName = name, DefaultExtension = ext, FileTypeChoices = [type] });
-            if (file == null) return;
-            byte[] data = png ? await Task.Run(() => (SvgImage.Load(svg) ?? throw new InvalidDataException("Die SVG lässt sich nicht zeichnen.")).ToPng(2048)) : new System.Text.UTF8Encoding(false).GetBytes(svg);
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = kind + " speichern", SuggestedFileName = name, DefaultExtension = ext, FileTypeChoices = [type] });
+            if (file == null) return null;
+            byte[] data = await Task.Run(content);
             await using (var stream = await file.OpenWriteAsync())
             {
                 if (stream.CanSeek) stream.SetLength(0);
                 await stream.WriteAsync(data);
             }
-            Say($"Gespeichert: {file.Name}");
+            return file.Name;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Say("Speichern fehlgeschlagen: " + e.Message, 10); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Say("Speichern fehlgeschlagen: " + e.Message, 10); return null; }
     }
 
     private HistoryRow Row(ResultEntry e)
@@ -507,6 +518,11 @@ public partial class MainView : UserControl
         Grid.SetColumn(Main, portrait ? 0 : 1);
         Grid.SetRow(Side, portrait ? 1 : 0);
         ModeBox.Width = Bounds.Width < 480 ? 216 : 264;
+        PlotBody.ColumnDefinitions[0].Width = Body.ColumnDefinitions[0].Width;
+        PlotBody.ColumnDefinitions[1].Width = Body.ColumnDefinitions[1].Width;
+        PlotBody.RowDefinitions[1].Height = Body.RowDefinitions[1].Height;
+        Grid.SetColumn(PlotMain, portrait ? 0 : 1);
+        Grid.SetRow(PlotSide, portrait ? 1 : 0);
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -519,6 +535,8 @@ public partial class MainView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        // Zurück-Taste auf Android
+        if (TopLevel.GetTopLevel(this) is { } top) { top.BackRequested -= OnBack; top.BackRequested += OnBack; }
         ShowTheme();
     }
 

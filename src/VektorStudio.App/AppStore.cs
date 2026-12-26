@@ -18,6 +18,11 @@ public sealed class Settings
     public string? SkippedUpdate { get; set; }
     public int Motif { get; set; }
     public int Length { get; set; } = 2;
+    public int PlotWidth { get; set; } = 100;
+    public int PlotColors { get; set; } = 6;
+    public int PlotDetail { get; set; } = 2;
+    public bool PlotBackground { get; set; } = true;
+    public bool PlotUnderlap { get; set; } = true;
     public PendingJob? Pending { get; set; }
 }
 

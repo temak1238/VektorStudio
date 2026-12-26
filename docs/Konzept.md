@@ -13,9 +13,13 @@ Bilder auf dem eigenen SwarmUI-Server in bearbeitbare SVG-Dateien umwandeln, mit
 - **Bildtyp statt Temperatur:** Grafik 0, Zeichnung 0,3, Foto 0,6, nach der Empfehlung der Node.
 - Bilder gehen mit höchstens 2048 Punkten zum Server, mehr wertet das Modell nicht aus.
 
+- **Plotter-Export über ein gezeichnetes Bild** statt über die Formen selbst: Verläufe, Unschärfe, Deckkraft, Linien und Text ergeben so ohne Sonderfälle geschlossene Flächen. Gezeichnet wird ohne Kantenglättung, damit keine Mischfarben als Lagen entstehen. Konturverfolgung aus dem eigenen Prototyp FotoZuPlot.
+- **Lagen unterlegen** nur um 1 mm unter angrenzende und ganz unter umschlossene Farben, das spart Folie.
+- Abstände in Millimetern: Kurven weichen höchstens rund 0,1 mm ab, Stege unter 1 mm werden gemeldet, ebenso weggefallene Kleinteile.
+
 ## Stufen
 | | Inhalt | Stand |
 |---|---|---|
 | 1 | Umwandeln, Vorschau, Vergleich, Verlauf, SVG und PNG speichern | fertig |
-| 2 | Plotter-Export (Cricut): geschlossene Pfade je Farbe, Linien und Text in Flächen umgewandelt, Größe in mm | geplant |
+| 2 | Plotter-Export (Cricut): geschlossene Pfade je Farbe, Linien und Text als Flächen, Größe in mm | fertig, Test in Design Space offen |
 | 3 | Mehrere Bilder nacheinander | offen |
