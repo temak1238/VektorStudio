@@ -235,6 +235,81 @@ public sealed class ViewTests : IDisposable
     });
 
     [Fact]
+    public Task Zurück_zur_laufenden_Umwandlung_nach_Blick_in_den_Verlauf() => Run(async () =>
+    {
+        using var f = new FakeComfy();
+        var store = new AppStore(_dir);
+        store.Settings.Server = f.Url;
+        store.Add("alt", SvgText.Clean(FakeComfy.Svg), TestImage());
+        var (main, win) = Open(store);
+        var history = Get<ListBox>(main, "History");
+        var view = Get<CompareView>(main, "View");
+        await main.OpenAsync(new MemoryStream(TestImage()), "neu.png");
+        Click(main, "ConvertButton");
+        await Until(() => store.Settings.Pending != null, "Auftrag");
+        f.Job = FakeComfy.State.Running;
+        await f.SendPreviewAsync(FakeComfy.Svg);
+        await Until(() => view.Svg != null, "Vorschau");
+        Assert.Equal(2, history.ItemCount);
+        Assert.True(((HistoryRow)history.SelectedItem!).IsJob);
+
+        history.SelectedIndex = 1;   // altes Ergebnis ansehen
+        Assert.False(main.ShowsJob);
+        Assert.NotNull(main.CurrentSvg);
+        Assert.True(Get<Button>(main, "ShowJobButton").IsVisible);
+        Shot(win, "11-altes-bild-offen");
+        history.SelectedIndex = 0;   // zurück über die Kachel
+        Assert.True(main.ShowsJob);
+        Assert.Null(main.CurrentSvg);
+        Assert.NotNull(view.Svg);    // Vorschau ist sofort wieder da
+        Assert.False(Get<Button>(main, "ShowJobButton").IsVisible);
+        history.SelectedIndex = 1;
+        Click(main, "ShowJobButton");   // zurück über den Knopf
+        Assert.True(main.ShowsJob);
+        Assert.Equal("neu", Get<TextBlock>(main, "TitleText").Text);
+
+        history.SelectedIndex = 1;   // fertig werden, während das alte Bild offen ist
+        f.Job = FakeComfy.State.Done;
+        await Until(() => !main.HasJob, "Ergebnis");
+        Assert.Equal("alt", Get<TextBlock>(main, "TitleText").Text);
+        Assert.Equal("alt", ((HistoryRow)history.SelectedItem!).Entry!.Name);
+        Assert.Equal(["neu", "alt"], history.Items.Cast<HistoryRow>().Select(r => r.Entry!.Name));
+        win.Close();
+    });
+
+    [Fact]
+    public Task Holt_das_Ergebnis_nach_wenn_der_Server_weg_war() => Run(async () =>
+    {
+        using var f = new FakeComfy();
+        var store = new AppStore(_dir);
+        store.Settings.Server = f.Url;
+        store.Add("alt", SvgText.Clean(FakeComfy.Svg), TestImage());
+        var main = new MainView(store) { PollInterval = TimeSpan.FromMilliseconds(20), OfflineLimit = TimeSpan.FromMilliseconds(100), RetryInterval = TimeSpan.FromHours(1) };
+        var win = new Window { Width = 1200, Height = 760, Content = main };
+        win.Show(); main.Start();
+        await main.OpenAsync(new MemoryStream(TestImage()), "neu.png");
+        Click(main, "ConvertButton");
+        await Until(() => store.Settings.Pending != null, "Auftrag");
+        f.Down = true;
+        await Until(() => !main.IsRunning, "aufgegeben", 1500);
+        Assert.True(main.HasJob);
+        Assert.NotNull(store.Settings.Pending);
+        Assert.Contains("wartet", Get<TextBlock>(main, "JobText").Text);
+        main.RetryJob();   // Server noch weg: bleibt gemerkt
+        await Until(() => !main.IsRunning, "zweiter Versuch", 1500);
+        Assert.True(main.HasJob);
+
+        Get<ListBox>(main, "History").SelectedIndex = 1;
+        f.Down = false; f.Job = FakeComfy.State.Done;
+        main.RetryJob();   // wie beim Zurückkehren in die App
+        await Until(() => !main.HasJob, "nachgeholt");
+        Assert.Equal("alt", Get<TextBlock>(main, "TitleText").Text);   // stört nicht beim Ansehen
+        Assert.Equal(2, store.List().Count);
+        Assert.Null(store.Settings.Pending);
+        win.Close();
+    });
+
+    [Fact]
     public Task Kaputtes_Bild_und_PNG() => Run(async () =>
     {
         var main = new MainView();

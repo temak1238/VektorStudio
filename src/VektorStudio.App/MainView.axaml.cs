@@ -12,9 +12,11 @@ using VektorStudio.Core;
 namespace VektorStudio.App;
 
 /// <summary>Kachel im Verlauf.</summary>
-public sealed record HistoryRow(ResultEntry Entry, Bitmap? Thumb)
+/// <param name="Entry">null = die laufende Umwandlung.</param>
+public sealed record HistoryRow(ResultEntry? Entry, Bitmap? Thumb)
 {
-    public string Label => $"{Entry.Name}\n{Entry.Created.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)}";
+    public bool IsJob => Entry == null;
+    public string Label => Entry == null ? "Laufende Umwandlung" : $"{Entry.Name}\n{Entry.Created.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)}";
 }
 
 public partial class MainView : UserControl
@@ -48,14 +50,25 @@ public partial class MainView : UserControl
     private bool _userCancel;
     private DateTime _started;
     private JobProgress? _progress;
+    /// <summary>Bild des Auftrags, der läuft oder auf die Verbindung wartet.</summary>
     private SourceImage? _jobSource;
+    private SvgImage? _jobPreview;
+    private HistoryRow? _jobRow;
+    private bool _stopped;
+    private readonly DispatcherTimer _retry = new();
     private int _previewBusy;
     private TaskCompletionSource<bool>? _asking;
 
     public bool IsRunning => _running != null;
+    /// <summary>Ein Auftrag läuft oder wartet darauf, dass der Server wieder erreichbar ist.</summary>
+    public bool HasJob => _jobSource != null;
+    /// <summary>Gezeigt wird gerade der Auftrag, nicht ein anderes Bild oder ein altes Ergebnis.</summary>
+    public bool ShowsJob => _jobSource != null && ReferenceEquals(_source, _jobSource) && _entry == null;
     public string? CurrentSvg => _svg;
     /// <summary>Für Tests: Abstand der Statusabfragen.</summary>
     internal TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan OfflineLimit { get; set; } = TimeSpan.FromMinutes(3);
+    internal TimeSpan RetryInterval { get => _retry.Interval; set => _retry.Interval = value; }
 
     public MainView() : this(null) { }
 
@@ -91,7 +104,10 @@ public partial class MainView : UserControl
         DeleteResult.Click += async (_, _) => { MenuButton.Flyout?.Hide(); await DeleteAsync(); };
         ModeBox.SelectionChanged += (_, _) => View.Mode = (ViewMode)Math.Max(0, ModeBox.SelectedIndex);
         FitButton.Click += (_, _) => View.Fit();
-        History.SelectionChanged += (_, _) => { if (!_syncing && History.SelectedItem is HistoryRow r) OpenEntry(r.Entry); };
+        History.SelectionChanged += (_, _) => { if (!_syncing && History.SelectedItem is HistoryRow r) { if (r.Entry == null) OpenJob(); else OpenEntry(r.Entry); } };
+        ShowJobButton.Click += (_, _) => OpenJob();
+        _retry.Interval = TimeSpan.FromSeconds(30);
+        _retry.Tick += (_, _) => RetryJob();
         ServerCheck.Click += async (_, _) => await CheckServerAsync();
         ServerInput.KeyDown += async (_, e) => { if (e.Key == Key.Enter) await CheckServerAsync(); };
         ServerClose.Click += (_, _) => ServerPanel.IsVisible = false;
@@ -112,11 +128,11 @@ public partial class MainView : UserControl
         if (_store == null) return;
         foreach (var e in _store.List()) _rows.Add(Row(e));
         ShowHistory();
-        if (_store.Settings.Pending is { } p) _ = ResumeAsync(p);
+        if (_store.Settings.Pending is { } p) _ = ResumeAsync(p, true);
     }
 
     /// <summary>Diese Ansicht wird ersetzt; der Auftrag bleibt gemerkt und läuft auf dem Server weiter.</summary>
-    public void Stop() => _running?.Cancel();
+    public void Stop() { _stopped = true; _retry.Stop(); _running?.Cancel(); }
 
     private void Remember(Action<Settings> change)
     {
@@ -156,7 +172,7 @@ public partial class MainView : UserControl
                 return SourceImage.Load(mem, Path.GetFileNameWithoutExtension(fileName));
             });
             _source = image; _entry = null; _svg = null;
-            Select(null);
+            SelectRow();
             View.Original = image.Image; View.Svg = null;
             View.Fit();
             ShowState();
@@ -197,13 +213,13 @@ public partial class MainView : UserControl
 
     private async Task ConvertAsync(bool variant)
     {
-        if (_source is not { } source || IsRunning) return;
+        if (_source is not { } source || HasJob) return;
         if (ComfyClient.Normalize(_store?.Settings.Server ?? ServerInput.Text) is not { } server) { ShowServer(); return; }
         double temperature = Motifs[Math.Max(0, MotifBox.SelectedIndex)].Temperature;
         // Ohne Zufall käme bei „Neue Variante“ dasselbe heraus
         if (variant) temperature = Math.Max(0.3, temperature);
         var options = new ConvertOptions(temperature, Lengths[Math.Max(0, LengthBox.SelectedIndex)].Tokens, temperature > 0 ? Random.Shared.NextInt64(1, int.MaxValue) : 0);
-        await RunAsync(server, source, DateTime.UtcNow, (client, progress, ct) => client.ConvertAsync(source.Png, options, job =>
+        await RunAsync(server, source, DateTime.UtcNow, true, (client, progress, ct) => client.ConvertAsync(source.Png, options, job =>
         {
             Dispatcher.UIThread.Post(() =>
             {
@@ -213,27 +229,34 @@ public partial class MainView : UserControl
         }, progress, ct));
     }
 
-    private async Task ResumeAsync(PendingJob p)
+    /// <summary>Wartet noch ein Auftrag, weil der Server nicht erreichbar war? Dann jetzt nachsehen.</summary>
+    public void RetryJob()
     {
-        SourceImage? source = null;
-        try { if (_store?.PendingImage() is { } png) source = SourceImage.Load(new MemoryStream(png), p.Name); }
-        catch (InvalidDataException) { }
-        if (source == null) { _store?.SetPending(null, null); return; }
-        _source = source;
-        View.Original = source.Image;
-        _job = p.Job;
-        await RunAsync(p.Server, source, p.Started, (client, progress, ct) => client.ResumeAsync(p.Job, progress, ct));
+        if (!_stopped && !IsRunning && _store?.Settings.Pending is { } p) _ = ResumeAsync(p, false);
     }
 
-    private async Task RunAsync(string server, SourceImage source, DateTime started, Func<ComfyClient, IProgress<JobProgress>, CancellationToken, Task<string>> work)
+    /// <param name="show">Den Auftrag anzeigen; sonst bleibt offen, was der Benutzer gerade ansieht.</param>
+    private async Task ResumeAsync(PendingJob p, bool show)
     {
-        using var client = new ComfyClient(server) { PollInterval = PollInterval };
+        var source = _jobSource;
+        try { if (source == null && _store?.PendingImage() is { } png) source = SourceImage.Load(new MemoryStream(png), p.Name); }
+        catch (InvalidDataException) { }
+        if (source == null) { _store?.SetPending(null, null); return; }
+        _job = p.Job;
+        await RunAsync(p.Server, source, p.Started, show, (client, progress, ct) => client.ResumeAsync(p.Job, progress, ct));
+    }
+
+    private async Task RunAsync(string server, SourceImage source, DateTime started, bool show, Func<ComfyClient, IProgress<JobProgress>, CancellationToken, Task<string>> work)
+    {
+        using var client = new ComfyClient(server) { PollInterval = PollInterval, OfflineLimit = OfflineLimit };
         using var cancel = _running = new CancellationTokenSource();
+        bool again = ReferenceEquals(_jobSource, source);   // erneuter Versuch, nicht noch einmal melden
+        _retry.Stop();
         _started = started; _progress = null; _jobSource = source; _userCancel = false;
-        View.Svg = null; _svg = null; _entry = null;
-        Select(null);
+        if (!again) { _jobPreview = null; _jobRow = new(null, Thumb(source.Png)); }
+        ShowHistory();
         _clock.Start();
-        ShowState();
+        if (show) OpenJob(); else ShowState();
         string? error = null;
         bool keep = false;   // Auftrag läuft auf dem Server weiter
         try
@@ -250,17 +273,28 @@ public partial class MainView : UserControl
             if (_userCancel && _job is { } job) _ = CancelOnServerAsync(server, job);
         }
         catch (JobFailedException e) { error = e.Message; }
-        catch (HttpRequestException e) when (_job != null) { error = e.Message + " Der Auftrag bleibt gemerkt, beim nächsten Start geht es weiter."; keep = true; }
+        // Auch wenn SwarmUI schon antwortet, aber ComfyUI noch startet
+        catch (Exception e) when (_job != null && e is HttpRequestException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = again ? null : "Der Server ist gerade nicht erreichbar. Der Auftrag bleibt gemerkt, die App holt das Ergebnis, sobald es geht.";
+            keep = true;
+        }
         catch (HttpRequestException) { error = "Der Server ist nicht erreichbar. Läuft SwarmUI, und stimmt die Adresse?"; }
         catch (Exception e) { error = e.Message; }
         finally
         {
             _clock.Stop();
-            _running = null; _job = null; _progress = null; _jobSource = null;
+            _running = null; _job = null; _progress = null;
         }
-        if (!keep) _store?.SetPending(null, null);
-        // Eine unfertige Vorschau nicht stehen lassen, sie sähe aus wie ein Ergebnis
-        if (_svg == null && _entry == null) View.Svg = null;
+        if (keep && _store?.Settings.Pending != null) { if (!_stopped) _retry.Start(); }
+        else
+        {
+            _store?.SetPending(null, null);
+            // Eine unfertige Vorschau nicht stehen lassen, sie sähe aus wie ein Ergebnis
+            if (ShowsJob && _svg == null) View.Svg = null;
+            _jobSource = null; _jobPreview = null; _jobRow = null;
+        }
+        ShowHistory();
         ShowState();
         if (error != null) Say(error, 15);
     }
@@ -281,7 +315,10 @@ public partial class MainView : UserControl
             Dispatcher.UIThread.Post(() =>
             {
                 _previewBusy = 0;
-                if (image != null && IsRunning && ReferenceEquals(_source, source) && _entry == null) View.Svg = image;
+                if (image == null || !IsRunning || !ReferenceEquals(_jobSource, source)) return;
+                _jobPreview = image;
+                if (ShowsJob) View.Svg = image;
+                ShowJob();
             });
         });
     }
@@ -296,9 +333,8 @@ public partial class MainView : UserControl
                 _rows.Insert(0, Row(entry));
                 ShowHistory();
                 // Inzwischen ein anderes Bild offen? Dann dort nicht stören
-                if (!ReferenceEquals(_source, source) || _entry != null) { Say($"„{source.Name}“ ist fertig und steht im Verlauf."); return; }
+                if (!ShowsJob) { Say($"„{source.Name}“ ist fertig und steht im Verlauf."); return; }
                 _entry = entry;
-                Select(entry);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say("Das Ergebnis ließ sich nicht im Verlauf ablegen. Bitte gleich speichern: " + e.Message, 20); }
         }
@@ -313,8 +349,30 @@ public partial class MainView : UserControl
         ShowState();
     }
 
+    /// <summary>Zurück zur laufenden Umwandlung, mit dem letzten Stand der Vorschau.</summary>
+    private void OpenJob()
+    {
+        if (_jobSource is not { } source) return;
+        _source = source; _entry = null; _svg = null;
+        View.Original = source.Image; View.Svg = _jobPreview;
+        View.Fit();
+        SelectRow();
+        ShowState();
+    }
+
     private void Cancel()
     {
+        if (!IsRunning && _store?.Settings.Pending is { } waiting)
+        {
+            _retry.Stop();
+            if (ShowsJob) View.Svg = null;
+            _store.SetPending(null, null);
+            _jobSource = null; _jobPreview = null; _jobRow = null;
+            ShowHistory();
+            ShowState();
+            _ = CancelOnServerAsync(waiting.Server, waiting.Job);
+            return;
+        }
         _userCancel = true;
         _running?.Cancel();
     }
@@ -358,6 +416,12 @@ public partial class MainView : UserControl
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Say("Speichern fehlgeschlagen: " + e.Message, 10); return null; }
     }
 
+    private static Bitmap? Thumb(byte[] png)
+    {
+        try { return Bitmap.DecodeToWidth(new MemoryStream(png), 160); }
+        catch (Exception x) when (x is ArgumentException or InvalidOperationException) { return null; }
+    }
+
     private HistoryRow Row(ResultEntry e)
     {
         try { using var s = _store!.Source(e); return new(e, Bitmap.DecodeToWidth(s, 160)); }
@@ -373,6 +437,7 @@ public partial class MainView : UserControl
             _entry = entry;
             View.Original = _source.Image;
             View.Fit();
+            SelectRow();
             ShowSvg(svg);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Say("Das Ergebnis lässt sich nicht öffnen: " + e.Message, 10); }
@@ -393,15 +458,17 @@ public partial class MainView : UserControl
     private void ShowHistory()
     {
         _syncing = true;
-        try { History.ItemsSource = _rows.ToArray(); History.SelectedItem = _rows.FirstOrDefault(r => r.Entry == _entry); }
+        try { History.ItemsSource = _jobRow == null ? _rows.ToArray() : [_jobRow, .. _rows]; }
         finally { _syncing = false; }
-        HistoryPanel.IsVisible = _rows.Count > 0;
+        SelectRow();
+        HistoryPanel.IsVisible = _rows.Count > 0 || _jobRow != null;
     }
 
-    private void Select(ResultEntry? entry)
+    /// <summary>Kachel zu dem auswählen, was gezeigt wird.</summary>
+    private void SelectRow()
     {
         _syncing = true;
-        try { History.SelectedItem = _rows.FirstOrDefault(r => r.Entry == entry); }
+        try { History.SelectedItem = _entry != null ? _rows.FirstOrDefault(r => r.Entry == _entry) : ShowsJob ? _jobRow : null; }
         finally { _syncing = false; }
     }
 
@@ -476,10 +543,11 @@ public partial class MainView : UserControl
         bool server = _store?.Settings.Server is { Length: > 0 };
         WelcomeServer.IsVisible = !server;
         WelcomeHint.Text = server ? "Umgewandelt wird auf deinem SwarmUI-Server." : "Umgewandelt wird auf deinem SwarmUI-Server. Richte ihn zuerst ein.";
-        ConvertButton.IsEnabled = open && !IsRunning;
-        JobPanel.IsVisible = IsRunning;
-        ConvertButton.IsVisible = !IsRunning;
-        VariantButton.IsEnabled = !IsRunning;
+        ConvertButton.IsEnabled = open && !HasJob;
+        JobPanel.IsVisible = HasJob;
+        ShowJobButton.IsVisible = HasJob && !ShowsJob;
+        ConvertButton.IsVisible = !HasJob;
+        VariantButton.IsEnabled = !HasJob;
         TraceButton.IsEnabled = open;
         ResultPanel.IsVisible = _svg != null;
         DeleteResult.IsEnabled = _entry != null;
@@ -494,14 +562,14 @@ public partial class MainView : UserControl
 
     private void ShowJob()
     {
-        if (!IsRunning) return;
-        JobText.Text = _progress switch
+        if (!HasJob) return;
+        JobText.Text = !IsRunning ? "Server nicht erreichbar, der Auftrag wartet." : _progress switch
         {
             { Phase: JobPhase.Upload } => "Bild wird hochgeladen …",
             { Phase: JobPhase.Queued, Ahead: 0 } => "Gleich geht es los …",
             { Phase: JobPhase.Queued, Ahead: 1 } => "Wartet auf einen anderen Auftrag …",
             { Phase: JobPhase.Queued } q => $"Wartet auf {q.Ahead} andere Aufträge …",
-            { Phase: JobPhase.Running } => View.Svg == null ? "Modell wird geladen …" : "Die SVG wird geschrieben …",
+            { Phase: JobPhase.Running } => _jobPreview == null ? "Modell wird geladen …" : "Die SVG wird geschrieben …",
             { Phase: JobPhase.Offline } => "Verbindung unterbrochen, neuer Versuch …",
             _ => "Verbinde …",
         };

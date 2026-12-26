@@ -77,6 +77,7 @@
               <TextBlock x:Name="JobText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
               <ProgressBar IsIndeterminate="{Binding #JobPanel.IsVisible}" Height="6" MinWidth="0" CornerRadius="3" />
               <TextBlock x:Name="JobDetail" Classes="dim" />
+              <Button x:Name="ShowJobButton" Content="Laufende Umwandlung zeigen" Classes="accent" IsVisible="False" />
               <Button x:Name="CancelButton" Content="Abbrechen" />
             </StackPanel>
             <StackPanel x:Name="ResultPanel" Spacing="8" IsVisible="False">
@@ -116,7 +117,12 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:HistoryRow">
                 <Border Width="76" Height="72" CornerRadius="6" Background="White" ClipToBounds="True" ToolTip.Tip="{Binding Label}">
-                  <Image Source="{Binding Thumb}" Stretch="Uniform" />
+                  <Panel>
+                    <Image Source="{Binding Thumb}" Stretch="Uniform" />
+                    <Border Background="#D02B59C8" VerticalAlignment="Bottom" IsVisible="{Binding IsJob}">
+                      <TextBlock Text="läuft …" Foreground="White" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,2,0,3" />
+                    </Border>
+                  </Panel>
                 </Border>
               </DataTemplate>
             </ListBox.ItemTemplate>

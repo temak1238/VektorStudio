@@ -124,8 +124,12 @@ public sealed class ComfyClient : IDisposable
     {
         int missing = 0;
         DateTime? offline = null;
+        var last = DateTime.UtcNow;
         while (true)
         {
+            // Lange Pause = das Gerät hat geschlafen. Das ist keine Störung, also neu zählen
+            if (DateTime.UtcNow - last > PollInterval + TimeSpan.FromSeconds(75)) offline = null;
+            last = DateTime.UtcNow;
             try
             {
                 if ((await GetAsync("history/" + job.PromptId, ct))?[job.PromptId] is { } entry) return await ResultAsync(entry, ct);

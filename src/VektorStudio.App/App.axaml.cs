@@ -14,6 +14,7 @@ public partial class App : Application
     internal static void ReportTheme(bool dark) { IsDark = dark; DarkChanged?.Invoke(dark); }
 
     private static MainView? _view;
+    private static bool _activated;
     private static (byte[] Data, string Name)? _shared;
 
     /// <summary>Bild aus einer anderen App („Teilen“). Kommt es vor der Oberfläche an, wartet es.</summary>
@@ -59,6 +60,8 @@ public partial class App : Application
         _view?.Stop();
         _view = new MainView(store);
         _view.Start();
+        // Auf Android: Beim Zurückkehren sofort nachsehen, was inzwischen fertig wurde
+        if (this.TryGetFeature<IActivatableLifetime>() is { } life && !_activated) { _activated = true; life.Activated += (_, _) => _view?.RetryJob(); }
         if (_shared is { } s) { _shared = null; OpenShared(s.Data, s.Name); }
         return _view;
     }

@@ -6,7 +6,7 @@ Bilder auf dem eigenen SwarmUI-Server in bearbeitbare SVG-Dateien umwandeln, mit
 - **Umwandlung:** Nodes aus [ComfyUI-UnlimitedSVG](https://github.com/jtydhr88/ComfyUI-UnlimitedSVG) mit dem Modell Unlimited-SVG von Baidu. Es schreibt Formen, Linien und echten Text als SVG, statt Farbflächen nachzuzeichnen.
 - **Avalonia** wie StichIT: eine Oberfläche für beide Geräte. SVG zeichnet Svg.Skia (5.1.x, weil ab 5.2 SkiaSharp 4 nötig wäre, das nicht zu Avalonia 12.2 passt).
 - **Verbindung** über `/ComfyBackendDirect` von SwarmUI, damit nur ein Port offen sein muss. Ohne SwarmUI geht auch ComfyUI direkt.
-- **Status per Abfrage** (`history`, `queue`), die Live-Vorschau per WebSocket. Fällt der WebSocket aus, etwa weil Android die App schlafen legt, läuft der Auftrag trotzdem weiter. Seine Nummer wird gemerkt und nach einem Neustart weiterverfolgt.
+- **Status per Abfrage** (`history`, `queue`), die Live-Vorschau per WebSocket. Fällt der WebSocket aus, etwa weil Android die App schlafen legt, läuft der Auftrag trotzdem weiter. Seine Nummer wird gemerkt. Ist der Server weg, versucht die App es alle 30 Sekunden, beim Zurückkehren in die App und beim Neustart erneut. Zeit, in der das Gerät schläft, zählt nicht als Störung.
 - **Abbrechen** immer mit der Nummer des Auftrags, damit nie eine fremde Generierung endet.
 - **Bild als temporärer Upload:** ComfyUI schreibt den Workflow in die Metadaten der SVG. Mit einem Bild als Base64 stünde dort das ganze Foto.
 - **SVG wird bereinigt**, bevor sie gezeigt oder gespeichert wird: keine Metadaten, Skripte, eingebetteten Bilder oder Verweise nach außen.
