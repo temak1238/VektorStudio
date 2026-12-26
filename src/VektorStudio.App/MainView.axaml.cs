@@ -25,7 +25,7 @@ public partial class MainView : UserControl
     [
         (0, "Logos, Diagramme, technische Zeichnungen. Dasselbe Bild ergibt immer dasselbe Ergebnis."),
         (0.3, "Illustrationen, Comics, Skizzen."),
-        (0.6, "Fotos und gemalte Szenen. Wird stark vereinfacht."),
+        (0.6, "Fotos und gemalte Szenen. Wird vereinfacht und kann je nach Grafikkarte über 20 Minuten dauern."),
     ];
     private static readonly (int Tokens, string Hint)[] Lengths =
     [

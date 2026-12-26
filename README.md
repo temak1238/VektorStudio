@@ -8,7 +8,9 @@ Wandelt Bilder auf dem eigenen [SwarmUI](https://github.com/mcmonkeyprojects/Swa
 - als SVG oder PNG speichern, alle Ergebnisse bleiben im Verlauf
 - die App darf währenddessen geschlossen werden, der Server rechnet weiter
 
-Am besten gelingen Logos, Diagramme und klare Zeichnungen. Fotos werden stark vereinfacht. Das Ergebnis schreibt ein Sprachmodell: Einzelheiten und Texte können vom Original abweichen.
+Am besten gelingen Logos, Diagramme und klare Zeichnungen. Fotos werden zu vereinfachten Illustrationen. Das Ergebnis schreibt ein Sprachmodell: Einzelheiten, Gesichter und Texte können vom Original abweichen.
+
+Die Dauer hängt vom Bild ab. Auf einer RTX 3060 brauchte ein einfaches Logo rund 35 Sekunden, ein detailreiches Foto 22 Minuten.
 
 ## Server vorbereiten
 Nötig sind ComfyUI ab 0.46 und nach Angabe der Node etwa 9 GB Grafikspeicher.

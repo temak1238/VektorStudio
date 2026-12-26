@@ -29,4 +29,9 @@
     <VektorStudioSigningProps Condition="'$(VektorStudioSigningProps)' == ''">$(MSBuildThisFileDirectory)../../../Auth/VektorStudio-release.props</VektorStudioSigningProps>
   </PropertyGroup>
   <Import Project="$(VektorStudioSigningProps)" Condition="'$(Configuration)' == 'Release' And Exists('$(VektorStudioSigningProps)')" />
+  <!-- Der Release-Build entfernt ungenutzten Code. Die SVG-Bibliotheken finden Attribute per Reflection und zeichnen
+       gekürzt ohne Fehlermeldung falsch (Schrift, Verläufe). -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Svg.Skia;Svg.Custom;Svg.Model;Svg.Animation;Svg.SceneGraph;ShimSkiaSharp;ExCSS" RootMode="All" />
+  </ItemGroup>
 </Project>
