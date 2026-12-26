@@ -17,9 +17,12 @@ public sealed record PlotOptions(double WidthMm = 100, int MaxColors = 6, bool D
 /// <param name="ThinSpots">Stellen, die schmaler sind als <see cref="PlotBuilder.MinBridgeMm"/>.</param>
 public sealed record PlotLayer(string Color, string Path, int Pieces, int Holes, IReadOnlyList<Pt> ThinSpots);
 
+/// <summary>Ausschnitt des Ausgangsbildes, Anteile von 0 bis 1.</summary>
+public readonly record struct PlotArea(double X, double Y, double Width, double Height);
+
 /// <param name="Layers">Von hinten nach vorne.</param>
 /// <param name="Dropped">Teile und Löcher, die für die Mindestgröße zu klein waren.</param>
-public sealed record PlotResult(double WidthMm, double HeightMm, IReadOnlyList<PlotLayer> Layers, int Dropped = 0)
+public sealed record PlotResult(double WidthMm, double HeightMm, IReadOnlyList<PlotLayer> Layers, int Dropped = 0, PlotArea Area = default)
 {
     /// <param name="use">Welche Lagen; null = alle.</param>
     /// <param name="marks">Dünne Stellen rot einkreisen, nur für die Vorschau.</param>
@@ -53,7 +56,8 @@ public static class PlotBuilder
     {
         var (labels, colors) = Quantize(rgba, w, h, Math.Clamp(o.MaxColors, 1, 24), o.DropBackground);
         ct.ThrowIfCancellationRequested();
-        (labels, w, h) = Crop(labels, w, h);
+        int fullW = w, fullH = h;
+        (labels, w, h, int left, int top) = Crop(labels, w, h);
         if (w == 0) return new(0, 0, []);
         double ppm = w / o.WidthMm;
         double min = o.MinPartMm2 * ppm * ppm;
@@ -74,7 +78,7 @@ public static class PlotBuilder
         var layers = new PlotLayer[order.Count];
         Parallel.For(0, order.Count, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, i =>
             layers[i] = Trace(names[i], o.Underlap ? Extend(ranks, w, h, i + 1, UnderlapMm * ppm) : Array.ConvertAll(ranks, r => r == i + 1), w, h, ppm, o.MinPartMm2));
-        return new(o.WidthMm, h / ppm, layers.Where(l => l.Path != "").ToList(), dropped);
+        return new(o.WidthMm, h / ppm, layers.Where(l => l.Path != "").ToList(), dropped, new((double)left / fullW, (double)top / fullH, (double)w / fullW, (double)h / fullH));
     }
 
     /// <summary>Design Space trennt nach Farbe: gleiche Farben minimal unterscheiden.</summary>
@@ -114,17 +118,23 @@ public static class PlotBuilder
         return mask;
     }
 
-    private static PlotLayer Trace(string color, bool[] mask, int w, int h, double ppm, double minPart)
+    private static PlotLayer Trace(string color, bool[] mask, int w, int h, double ppm, double minPart) =>
+        Trace(color, mask, Array.ConvertAll(mask, m => m ? 1f : 0f), w, h, ppm, minPart, Math.Max(1.2, SmoothMm * ppm * .7), Math.Max(.6, SmoothMm * ppm));
+
+    /// <param name="field">Wie bei <see cref="Tracer.Contours(float[], int, int, double)"/>, passend zur Maske.</param>
+    /// <param name="sigma">Weichzeichnen der Kante in Punkten.</param>
+    /// <param name="tolerance">Erlaubte Abweichung der Kurven in Punkten.</param>
+    internal static PlotLayer Trace(string color, bool[] mask, float[] field, int w, int h, double ppm, double minPart, double sigma, double tolerance)
     {
         var sb = new StringBuilder();
         int pieces = 0, holes = 0;
-        double sigma = Math.Max(1.2, SmoothMm * ppm * .7), min = Math.Max(4, minPart * ppm * ppm * .5);
+        double min = Math.Max(4, minPart * ppm * ppm * .5);
         // Außenkonturen und Löcher laufen gegenläufig; das Vorzeichen der Fläche unterscheidet sie
-        foreach (var c in Tracer.Contours(mask, w, h, sigma).OrderByDescending(c => Math.Abs(Tracer.Area(c))))
+        foreach (var c in Tracer.Contours(field, w, h, sigma).OrderByDescending(c => Math.Abs(Tracer.Area(c))))
         {
             double area = Tracer.Area(c);
             if (Math.Abs(area) < min) continue;
-            var fit = Tracer.FitClosed(c, Math.Max(.6, SmoothMm * ppm), sigma);
+            var fit = Tracer.FitClosed(c, tolerance, sigma);
             if (fit.Count == 0) continue;
             if (area > 0) pieces++; else holes++;
             sb.Append('M').Append(End(fit[0].P0));
@@ -153,17 +163,17 @@ public static class PlotBuilder
             .Select(c => new Pt((c.Cx - pad + .5) / ppm, (c.Cy - pad + .5) / ppm)).ToList();
     }
 
-    private static (int[], int, int) Crop(int[] labels, int w, int h)
+    internal static (int[], int, int, int, int) Crop(int[] labels, int w, int h)
     {
         int l = w, t = h, r = -1, b = -1;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 if (labels[y * w + x] != 0) { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = y; }
-        if (r < 0) return ([], 0, 0);
+        if (r < 0) return ([], 0, 0, 0, 0);
         int cw = r - l + 1, ch = b - t + 1;
         var res = new int[cw * ch];
         for (int y = 0; y < ch; y++) Array.Copy(labels, (y + t) * w + l, res, y * cw, cw);
-        return (res, cw, ch);
+        return (res, cw, ch, l, t);
     }
 
     // ------------------------------------------------------------------ Farben

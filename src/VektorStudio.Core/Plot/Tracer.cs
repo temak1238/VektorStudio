@@ -5,12 +5,15 @@ internal readonly record struct Bezier(Pt P0, Pt P1, Pt P2, Pt P3);
 internal static class Tracer
 {
     /// <summary>Geschlossene Konturen der Maske in Pixelkoordinaten, mit Subpixel-Genauigkeit.</summary>
-    public static List<List<Pt>> Contours(bool[] mask, int w, int h, double sigma)
+    public static List<List<Pt>> Contours(bool[] mask, int w, int h, double sigma) => Contours(Array.ConvertAll(mask, m => m ? 1f : 0f), w, h, sigma);
+
+    /// <param name="field">0 bis 1; die Kontur verläuft bei 0,5. Zwischenwerte am Rand legen sie genauer als auf ganze Punkte fest.</param>
+    public static List<List<Pt>> Contours(float[] field, int w, int h, double sigma)
     {
         const int P = 4;
         int W = w + 2 * P, H = h + 2 * P;
         var f = new float[W * H];
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (mask[y * w + x]) f[(y + P) * W + x + P] = 1;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) f[(y + P) * W + x + P] = field[y * w + x];
         f = Blur(f, W, H, sigma);
         // Kante waagerecht (x,y)-(x+1,y): 2*i, senkrecht (x,y)-(x,y+1): 2*i+1
         var next = new Dictionary<int, int>();
@@ -53,7 +56,7 @@ internal static class Tracer
         return res;
     }
 
-    static float[] Blur(float[] f, int w, int h, double sigma)
+    internal static float[] Blur(float[] f, int w, int h, double sigma)
     {
         if (sigma <= 0) return f;
         int r = (int)Math.Ceiling(sigma * 3);
@@ -97,6 +100,8 @@ internal static class Tracer
             if (max) corners.Add(i);
         }
         var res = new List<Bezier>();
+        int window = (int)Math.Round(6 + 6 * sigma);
+        if (corners.Count == 0) p = Smooth(p, corners, window);
         if (corners.Count == 0)
         {
             var loop = new List<Pt>(p) { p[0] };
@@ -110,8 +115,10 @@ internal static class Tracer
         {
             int i = corners[c], m = corners.Count;
             int fwd = m == 1 ? n : (corners[(c + 1) % m] - i + n) % n, back = m == 1 ? n : (i - corners[(c - 1 + m) % m] + n) % n;
-            if (Math.Min(fwd, back) < 3 * k) continue;
-            Pt a1 = p[(i + k) % n], a2 = p[(i + Math.Min(4 * k, fwd - k)) % n], b1 = p[(i - k + n) % n], b2 = p[(i - Math.Min(4 * k, back - k) + n) % n];
+            // Auch kurze Kanten wie die Enden dünner Linien, sonst zöge ihre abgerundete Ecke die lange Kante nach innen
+            int near = Math.Min(k, Math.Min(fwd, back) / 4);
+            if (near < 2 || near < 1.8 * sigma) continue;
+            Pt a1 = p[(i + near) % n], a2 = p[(i + Math.Min(4 * near, fwd - near)) % n], b1 = p[(i - near + n) % n], b2 = p[(i - Math.Min(4 * near, back - near) + n) % n];
             Pt u = Sub(a2, a1), v = Sub(b2, b1), w = Sub(b1, a1);
             double det = u.X * v.Y - u.Y * v.X;
             if (Math.Abs(det) < .2 * Len(u) * Len(v)) continue;
@@ -119,6 +126,7 @@ internal static class Tracer
             if (Len(Sub(x, p[i])) <= 3 * sigma + 1) sharp[i] = x;
         }
         foreach (var (i, x) in sharp) p[i] = x;
+        p = Smooth(p, corners, window);
         for (int c = 0; c < corners.Count; c++)
         {
             int s = corners[c], len = (corners[(c + 1) % corners.Count] - s + n) % n;
@@ -130,12 +138,38 @@ internal static class Tracer
         return res;
     }
 
+    /// <summary>Zittern entlang der Kontur glätten. Jeder Punkt kommt auf eine Parabel durch seine Nachbarn (Savitzky-Golay):
+    /// anders als bei einem Mittelwert schrumpfen Rundungen nicht. Ecken bleiben stehen und begrenzen das Fenster.</summary>
+    static List<Pt> Smooth(List<Pt> p, List<int> corners, int window)
+    {
+        int n = p.Count;
+        var room = new int[n];
+        Array.Fill(room, Math.Min(window, (n - 1) / 6));
+        foreach (int c in corners) for (int j = 0; j < window; j++) { int a = (c + j) % n, b = (c - j + n) % n; room[a] = Math.Min(room[a], j); room[b] = Math.Min(room[b], j); }
+        var res = new List<Pt>(n);
+        for (int i = 0; i < n; i++)
+        {
+            int m = room[i];
+            if (m < 2) { res.Add(p[i]); continue; }
+            double x = 0, y = 0, d = (2.0 * m - 1) * (2 * m + 1) * (2 * m + 3);
+            for (int j = -m; j <= m; j++)
+            {
+                double w = (3 * (3.0 * m * m + 3 * m - 1) - 15.0 * j * j) / d;
+                var q = p[(i + j + n) % n];
+                x += w * q.X; y += w * q.Y;
+            }
+            res.Add(new(x, y));
+        }
+        return res;
+    }
+
     // Kurvenanpassung nach dem bekannten Verfahren von Schneider (kleinste Quadrate + Neuparametrisierung)
     static void Fit(List<Pt> p, int a, int b, Pt t1, Pt t2, double tol, List<Bezier> res, int depth, int k)
     {
         double d = Len(Sub(p[b], p[a]));
         if (b - a < 2 || depth > 40) { res.Add(new(p[a], Add(p[a], t1, d / 3), Add(p[b], t2, d / 3), p[b])); return; }
-        if (d > 1)
+        // Nur zwischen zwei Ecken: mitten in einer Rundung ergäbe eine Gerade sichtbare Knicke
+        if (d > 1 && depth == 0)
         {
             // Gerade Kanten als Gerade ausgeben, statt dem Pixelrauschen zu folgen
             Pt dir = Norm(Sub(p[b], p[a])); double off = 0;
@@ -160,7 +194,7 @@ internal static class Tracer
             for (int i = 1; i < u.Length - 1; i++) u[i] = Newton(c, p[a + i], u[i]);
         }
         split = Math.Clamp(split, a + 1, b - 1);
-        var t = Norm(Sub(p[Math.Max(a, split - 2 * k)], p[Math.Min(b, split + 2 * k)]));
+        var t = Norm(Sub(p[Math.Max(a, split - 3 * k)], p[Math.Min(b, split + 3 * k)]));
         Fit(p, a, split, t1, t, tol, res, depth + 1, k);
         Fit(p, split, b, new(-t.X, -t.Y), t2, tol, res, depth + 1, k);
     }

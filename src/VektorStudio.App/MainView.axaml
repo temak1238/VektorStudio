@@ -67,6 +67,12 @@
               <TextBlock x:Name="LengthHint" Classes="dim" />
             </StackPanel>
             <Button x:Name="ConvertButton" Content="In SVG umwandeln" Classes="accent" MinHeight="52" FontSize="16" IsEnabled="False" />
+            <StackPanel Spacing="6">
+              <Button x:Name="TraceButton" IsEnabled="False">
+                <StackPanel Orientation="Horizontal" Spacing="10"><local:StrokeIcon Kind="cut" /><TextBlock Text="Direkt nachzeichnen" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <TextBlock Classes="dim" Text="Für Schwarz-Weiß-Zeichnungen: folgt genau den Linien, ohne KI und Server." />
+            </StackPanel>
             <StackPanel x:Name="JobPanel" Spacing="8" IsVisible="False">
               <TextBlock x:Name="JobText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
               <ProgressBar IsIndeterminate="{Binding #JobPanel.IsVisible}" Height="6" MinWidth="0" CornerRadius="3" />
@@ -145,9 +151,12 @@
     <!-- Plotter-Export -->
     <Grid x:Name="PlotPanel" Grid.RowSpan="2" Background="{DynamicResource Ground}" RowDefinitions="64,*" IsVisible="False">
       <Border Background="{DynamicResource Panel}">
-        <Grid ColumnDefinitions="Auto,*" Margin="8,0,12,0">
+        <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0,12,0">
           <Button x:Name="PlotClose" Classes="icon" VerticalAlignment="Center" ToolTip.Tip="Zurück" AutomationProperties.Name="Zurück"><local:StrokeIcon Kind="back" /></Button>
-          <TextBlock Grid.Column="1" Text="Für den Plotter" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+          <TextBlock x:Name="PlotTitle" Grid.Column="1" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+          <ListBox x:Name="PlotMode" Grid.Column="2" Classes="seg even" VerticalAlignment="Center" SelectedIndex="0" Width="250" AutomationProperties.Name="Ansicht">
+            <ListBoxItem Content="Schnitt" /><ListBoxItem Content="Vergleich" /><ListBoxItem Content="Original" />
+          </ListBox>
         </Grid>
       </Border>
       <Grid x:Name="PlotBody" Grid.Row="1" ColumnDefinitions="300,*" RowDefinitions="*,0">
@@ -155,10 +164,17 @@
           <ScrollViewer>
             <StackPanel Spacing="12" Margin="16,14">
               <local:NumberSlider x:Name="PlotWidth" Label="Breite in mm" Minimum="10" Maximum="600" SliderMaximum="300" Value="100" />
+              <StackPanel x:Name="LineSettings" Spacing="12">
+                <local:NumberSlider x:Name="LineInk" Label="Schwarzanteil (50 = automatisch)" Minimum="5" Maximum="95" SliderMaximum="95" Value="50" />
+                <local:NumberSlider x:Name="LineThicken" Label="Linien breiter um (1/10 mm)" Minimum="0" Maximum="50" SliderMaximum="20" Value="0" />
+                <local:NumberSlider x:Name="LineSmooth" Label="Glätten" Minimum="0" Maximum="20" SliderMaximum="10" Value="3" />
+              </StackPanel>
               <local:NumberSlider x:Name="PlotColors" Label="Höchstens Farben" Minimum="1" Maximum="12" SliderMaximum="12" Value="6" />
-              <local:NumberSlider x:Name="PlotDetail" Label="Kleinste Teile in mm²" Minimum="0" Maximum="100" SliderMaximum="20" Value="2" />
+              <local:NumberSlider x:Name="PlotDetail" Label="Kleinste Teile in mm²" Minimum="0" Maximum="100" SliderMaximum="20" Value="1" />
+              <CheckBox x:Name="LineEvenLight" Content="Schatten ausgleichen" IsChecked="True" FontSize="15" FontWeight="SemiBold" />
+              <CheckBox x:Name="LineInvert" Content="Helle Linien auf dunklem Grund" FontSize="15" FontWeight="SemiBold" />
               <CheckBox x:Name="PlotBackground" Content="Hintergrund weglassen" IsChecked="True" FontSize="15" FontWeight="SemiBold" />
-              <StackPanel>
+              <StackPanel x:Name="UnderlapRow">
                 <CheckBox x:Name="PlotUnderlap" Content="Lagen unterlegen" IsChecked="True" FontSize="15" FontWeight="SemiBold" />
                 <TextBlock Classes="dim" Text="Hintere Farben laufen 1 mm unter die vorderen, damit beim Kleben keine Lücken bleiben." />
               </StackPanel>

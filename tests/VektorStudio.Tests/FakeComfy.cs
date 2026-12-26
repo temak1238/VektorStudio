@@ -23,7 +23,9 @@ public sealed class FakeComfy : IDisposable
     public string ErrorMessage { get; set; } = "The model did not write an SVG. Try another temperature or seed.";
     public JsonObject? Prompt { get; private set; }
     public string? Upload { get; private set; }
-    public List<string> Posts { get; } = [];
+    private readonly List<string> _posts = [];
+    /// <summary>Kopie: Der Server schreibt weiter, während der Test liest.</summary>
+    public List<string> Posts { get { lock (_posts) return [.. _posts]; } }
     /// <summary>War die Vorschau beim Einreihen schon verbunden?</summary>
     public bool SocketFirst { get; private set; }
 
@@ -65,7 +67,7 @@ public sealed class FakeComfy : IDisposable
             {
                 using var r = new StreamReader(c.Request.InputStream, Encoding.Latin1);
                 body = await r.ReadToEndAsync();
-                lock (Posts) Posts.Add(path + " " + (path == "upload/image" ? "" : body));
+                lock (_posts) _posts.Add(path + " " + (path == "upload/image" ? "" : body));
             }
             string Entry(string status, string rest) => $"{{\"p1\":{{\"status\":{{\"status_str\":\"{status}\",{rest}}}}}}}";
             string node(bool there, string name, string json) => there ? $"{{\"{name}\":{json}}}" : "{}";

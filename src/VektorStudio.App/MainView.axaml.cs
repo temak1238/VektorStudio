@@ -480,6 +480,7 @@ public partial class MainView : UserControl
         JobPanel.IsVisible = IsRunning;
         ConvertButton.IsVisible = !IsRunning;
         VariantButton.IsEnabled = !IsRunning;
+        TraceButton.IsEnabled = open;
         ResultPanel.IsVisible = _svg != null;
         DeleteResult.IsEnabled = _entry != null;
         if (_svg != null)
@@ -517,6 +518,7 @@ public partial class MainView : UserControl
         Body.RowDefinitions[1].Height = portrait ? new GridLength(Math.Min(400, Bounds.Height * 0.44)) : new GridLength(0);
         Grid.SetColumn(Main, portrait ? 0 : 1);
         Grid.SetRow(Side, portrait ? 1 : 0);
+        PlotMode.Width = Bounds.Width < 480 ? 220 : 250;
         ModeBox.Width = Bounds.Width < 480 ? 216 : 264;
         PlotBody.ColumnDefinitions[0].Width = Body.ColumnDefinitions[0].Width;
         PlotBody.ColumnDefinitions[1].Width = Body.ColumnDefinitions[1].Width;

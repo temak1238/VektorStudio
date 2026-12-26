@@ -20,9 +20,14 @@ public sealed class Settings
     public int Length { get; set; } = 2;
     public int PlotWidth { get; set; } = 100;
     public int PlotColors { get; set; } = 6;
-    public int PlotDetail { get; set; } = 2;
+    public int PlotDetail { get; set; } = 1;
     public bool PlotBackground { get; set; } = true;
     public bool PlotUnderlap { get; set; } = true;
+    public int LineInk { get; set; } = 50;
+    /// <summary>In Zehntelmillimetern.</summary>
+    public int LineThicken { get; set; }
+    public int LineSmooth { get; set; } = 3;
+    public bool LineEvenLight { get; set; } = true;
     public PendingJob? Pending { get; set; }
 }
 

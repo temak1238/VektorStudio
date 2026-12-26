@@ -17,9 +17,12 @@ Bilder auf dem eigenen SwarmUI-Server in bearbeitbare SVG-Dateien umwandeln, mit
 - **Lagen unterlegen** nur um 1 mm unter angrenzende und ganz unter umschlossene Farben, das spart Folie.
 - Abstände in Millimetern: Kurven weichen höchstens rund 0,1 mm ab, Stege unter 1 mm werden gemeldet, ebenso weggefallene Kleinteile.
 
+- **Direktes Nachzeichnen** (`LineBuilder`) für Schwarz-Weiß: Die Kontur folgt den Graustufen am Linienrand statt einem harten Schwarz-Weiß-Bild. Papierton und Schatten werden vorher herausgerechnet, die Kontur zwischen den Ecken geglättet. Gemessen an einer Zeichnung mit bekannter Form (180 mm breit): größte Abweichung 0,25 mm, auch bei einem künstlich verschlechterten Foto (`LineTests`).
+
 ## Stufen
 | | Inhalt | Stand |
 |---|---|---|
 | 1 | Umwandeln, Vorschau, Vergleich, Verlauf, SVG und PNG speichern | fertig |
 | 2 | Plotter-Export (Cricut): geschlossene Pfade je Farbe, Linien und Text als Flächen, Größe in mm | fertig, Test in Design Space offen |
+| 2b | Schwarz-Weiß-Zeichnung direkt nachzeichnen, ohne KI | fertig |
 | 3 | Mehrere Bilder nacheinander | offen |

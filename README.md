@@ -6,6 +6,7 @@ Wandelt Bilder auf dem eigenen [SwarmUI](https://github.com/mcmonkeyprojects/Swa
 - Bildtyp wählen (Grafik, Zeichnung, Foto) und zusehen, wie die SVG entsteht
 - Original und SVG mit einem Schieberegler vergleichen, zoomen und verschieben
 - als SVG oder PNG speichern, alle Ergebnisse bleiben im Verlauf
+- **Schwarz-Weiß-Zeichnungen direkt nachzeichnen**, ohne KI und ohne Server: aus Datei, Scan oder Handyfoto wird eine Schnittdatei, die genau den Linien folgt. Schatten werden ausgeglichen, dünne Linien lassen sich verstärken. Gedacht zum Beispiel für Flexfolie auf T-Shirts (in Design Space „Spiegeln“ einschalten)
 - **für den Plotter exportieren** (z. B. Cricut Design Space): je Farbe eine Lage mit geschlossenen Schnittpfaden, Breite in Millimetern, Warnung bei zu dünnen Stegen und zu kleinen Teilen
 - die App darf währenddessen geschlossen werden, der Server rechnet weiter
 

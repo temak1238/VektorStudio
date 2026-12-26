@@ -206,6 +206,30 @@ public sealed class ViewTests : IDisposable
     });
 
     [Fact]
+    public Task Zeichnung_direkt_nachzeichnen_ohne_Server() => Run(async () =>
+    {
+        var (main, win) = Open(new AppStore(_dir));
+        Assert.False(Get<Button>(main, "TraceButton").IsEnabled);
+        byte[] image = Environment.GetEnvironmentVariable("VEKTORSTUDIO_FOTO") is { Length: > 0 } file ? File.ReadAllBytes(file) : TestImage();
+        await main.OpenAsync(new MemoryStream(image), "zeichnung.png");
+        Click(main, "TraceButton");
+        Assert.True(Get<StackPanel>(main, "LineSettings").IsVisible);
+        Assert.False(Get<NumberSlider>(main, "PlotColors").IsVisible);
+        await Until(() => Get<Button>(main, "PlotSave").IsEnabled, "Linien", 3000);
+        Assert.Equal("#000000", Assert.Single(main.CurrentPlot!.Layers).Color);
+        Get<ListBox>(main, "PlotMode").SelectedIndex = 1;
+        Assert.NotNull(Get<CompareView>(main, "PlotView").Original);
+        Shot(win, "9-nachzeichnen");
+        Get<NumberSlider>(main, "LineThicken").Value = 10;
+        Assert.False(Get<Button>(main, "PlotSave").IsEnabled);
+        await Until(() => Get<Button>(main, "PlotSave").IsEnabled, "breitere Linien", 3000);
+        Assert.Equal(10, new AppStore(_dir).Settings.LineThicken);
+        Click(main, "PlotClose");
+        Assert.Null(main.CurrentSvg);
+        win.Close();
+    });
+
+    [Fact]
     public Task Kaputtes_Bild_und_PNG() => Run(async () =>
     {
         var main = new MainView();
