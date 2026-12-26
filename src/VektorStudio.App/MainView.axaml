@@ -3,6 +3,8 @@
              xmlns:local="using:VektorStudio.App"
              x:Class="VektorStudio.App.MainView"
              Background="{DynamicResource Ground}" Foreground="{DynamicResource Text}">
+  <!-- Größe der Bedienung, siehe SetScale -->
+  <LayoutTransformControl x:Name="Scaler">
   <Grid RowDefinitions="64,*">
     <!-- Kopfleiste -->
     <Border Background="{DynamicResource Panel}">
@@ -11,8 +13,10 @@
           <local:StrokeIcon Kind="menu" />
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedLeft">
+              <!-- Liegt außerhalb der Ansicht und wird deshalb eigens skaliert -->
+              <LayoutTransformControl x:Name="MenuScaler">
               <ScrollViewer>
-                <StackPanel Width="300" Spacing="2">
+                <StackPanel Width="320" Spacing="2">
                   <Button x:Name="MenuOpen" Classes="menu">
                     <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="photo" /><TextBlock Text="Bild öffnen" VerticalAlignment="Center" /></StackPanel>
                   </Button>
@@ -27,12 +31,14 @@
                   <ListBox x:Name="DesignBox" Classes="seg even" SelectedIndex="0" AutomationProperties.Name="Design">
                     <ListBoxItem Content="Automatisch" /><ListBoxItem Content="Hell" /><ListBoxItem Content="Dunkel" />
                   </ListBox>
+                  <local:NumberSlider x:Name="ScaleInput" Label="Größe der Bedienung in %" Minimum="60" Maximum="130" SliderMaximum="130" Value="100" Margin="14,10,8,0" />
                   <Button x:Name="UpdateSearch" Classes="menu" IsVisible="False">
                     <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="update" /><TextBlock Text="Nach Updates suchen" VerticalAlignment="Center" /></StackPanel>
                   </Button>
                   <TextBlock x:Name="VersionText" Classes="dim" Margin="14,4,0,4" />
                 </StackPanel>
               </ScrollViewer>
+              </LayoutTransformControl>
             </Flyout>
           </Button.Flyout>
         </Button>
@@ -241,4 +247,5 @@
       </Border>
     </Border>
   </Grid>
+  </LayoutTransformControl>
 </UserControl>

@@ -15,6 +15,23 @@ namespace VektorStudio.Droid;
 [IntentFilter([Intent.ActionSend], Categories = [Intent.CategoryDefault], DataMimeType = "image/*", Label = "In SVG umwandeln")]
 public class MainActivity : AvaloniaMainActivity
 {
+    internal const string ResultExtra = "ergebnis";
+    /// <summary>Die App ist gerade zu sehen; null = im Hintergrund.</summary>
+    internal static MainActivity? Visible { get; private set; }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        Visible = this;
+        JobService.ClearFinished();
+    }
+
+    protected override void OnPause()
+    {
+        if (Visible == this) Visible = null;
+        base.OnPause();
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
@@ -36,9 +53,10 @@ public class MainActivity : AvaloniaMainActivity
         base.OnDestroy();
     }
 
-    /// <summary>Bild aus „Teilen“ einer anderen App.</summary>
+    /// <summary>Bild aus „Teilen“ einer anderen App oder Ergebnis aus der Benachrichtigung.</summary>
     private void OpenShared(Intent? intent)
     {
+        if (intent?.GetStringExtra(ResultExtra) is { } id) { VektorStudio.App.App.OpenResult(id); return; }
         if (intent?.Action != Intent.ActionSend || intent.ClipData?.GetItemAt(0)?.Uri is not { Scheme: "content" } uri || ContentResolver is not { } resolver) return;
         try
         {
@@ -65,5 +83,9 @@ public class MainActivity : AvaloniaMainActivity
 [Application]
 public class MainApplication(nint handle, JniHandleOwnership transfer) : AvaloniaAndroidApplication<VektorStudio.App.App>(handle, transfer)
 {
-    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder) => base.CustomizeAppBuilder(builder).WithInterFont();
+    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
+    {
+        VektorStudio.App.App.Notifier = new JobNotifier();
+        return base.CustomizeAppBuilder(builder).WithInterFont();
+    }
 }

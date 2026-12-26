@@ -15,6 +15,15 @@ public partial class App : Application
 
     private static MainView? _view;
     private static bool _activated;
+    private static string? _result;
+    /// <summary>Benachrichtigungen des Systems; null = gibt es hier nicht.</summary>
+    public static IJobNotifier? Notifier { get; set; }
+
+    /// <summary>Ergebnis aus einer Benachrichtigung öffnen.</summary>
+    public static void OpenResult(string id)
+    {
+        if (_view == null) _result = id; else _view.OpenResult(id);
+    }
     private static (byte[] Data, string Name)? _shared;
 
     /// <summary>Bild aus einer anderen App („Teilen“). Kommt es vor der Oberfläche an, wartet es.</summary>
@@ -62,6 +71,7 @@ public partial class App : Application
         _view.Start();
         // Auf Android: Beim Zurückkehren sofort nachsehen, was inzwischen fertig wurde
         if (this.TryGetFeature<IActivatableLifetime>() is { } life && !_activated) { _activated = true; life.Activated += (_, _) => _view?.RetryJob(); }
+        if (_result is { } id) { _result = null; _view.OpenResult(id); }
         if (_shared is { } s) { _shared = null; OpenShared(s.Data, s.Name); }
         return _view;
     }

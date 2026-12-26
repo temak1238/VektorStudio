@@ -55,6 +55,9 @@ public partial class MainView : UserControl
     private SvgImage? _jobPreview;
     private HistoryRow? _jobRow;
     private bool _stopped;
+    /// <summary>Zuletzt vom Server gehört.</summary>
+    private DateTime _contact;
+    private double _scale = 1;
     private readonly DispatcherTimer _retry = new();
     private int _previewBusy;
     private TaskCompletionSource<bool>? _asking;
@@ -67,6 +70,7 @@ public partial class MainView : UserControl
     public string? CurrentSvg => _svg;
     /// <summary>Für Tests: Abstand der Statusabfragen.</summary>
     internal TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan KeepAlive { get; set; } = TimeSpan.FromMinutes(15);
     internal TimeSpan OfflineLimit { get; set; } = TimeSpan.FromMinutes(3);
     internal TimeSpan RetryInterval { get => _retry.Interval; set => _retry.Interval = value; }
 
@@ -117,6 +121,15 @@ public partial class MainView : UserControl
         AskNo.Click += (_, _) => _asking?.TrySetResult(false);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        ScaleInput.ValueChanged += SetScale;
+        ScaleInput.Value = s.Scale;
+        ((Avalonia.Controls.Primitives.PopupFlyoutBase)MenuButton.Flyout!).Opening += (_, _) =>
+        {
+            MenuScaler.LayoutTransform = Zoom(_scale);
+            // Auf niedrigen Bildschirmen rollt das Menü
+            MenuScaler.MaxHeight = Math.Max(200, Bounds.Height - 64 * _scale - 40);
+        };
+        MenuButton.Flyout!.Closed += (_, _) => { if (_store != null && _store.Settings.Scale != ScaleInput.Value) Remember(x => x.Scale = ScaleInput.Value); };
         InitUpdate();
         InitPlot(s);
         ShowState();
@@ -139,6 +152,17 @@ public partial class MainView : UserControl
         if (_store == null) return;
         change(_store.Settings);
         _store.SaveSettings();
+    }
+
+    private static Avalonia.Media.ScaleTransform? Zoom(double scale) => scale == 1 ? null : new(scale, scale);
+
+    /// <summary>Vergrößert oder verkleinert die Bedienung. Das offene Menü folgt erst beim nächsten Öffnen:
+    /// Sein Regler würde sonst unter dem Finger wegrutschen.</summary>
+    private void SetScale(int percent)
+    {
+        _scale = percent / 100.0;
+        Scaler.LayoutTransform = Zoom(_scale);
+        Dispatcher.UIThread.Post(Arrange, DispatcherPriority.Loaded);
     }
 
     // ------------------------------------------------------------------ Bild öffnen
@@ -253,6 +277,7 @@ public partial class MainView : UserControl
         bool again = ReferenceEquals(_jobSource, source);   // erneuter Versuch, nicht noch einmal melden
         _retry.Stop();
         _started = started; _progress = null; _jobSource = source; _userCancel = false;
+        if (!again || show) _contact = DateTime.UtcNow;
         if (!again) { _jobPreview = null; _jobRow = new(null, Thumb(source.Png)); }
         ShowHistory();
         _clock.Start();
@@ -293,6 +318,8 @@ public partial class MainView : UserControl
             // Eine unfertige Vorschau nicht stehen lassen, sie sähe aus wie ein Ergebnis
             if (ShowsJob && _svg == null) View.Svg = null;
             _jobSource = null; _jobPreview = null; _jobRow = null;
+            App.Notifier?.Stopped();
+            if (error != null) App.Notifier?.Finished(source.Name, error, null);
         }
         ShowHistory();
         ShowState();
@@ -304,6 +331,7 @@ public partial class MainView : UserControl
         if (!IsRunning) return;
         // Statusabfragen tragen keine Vorschau
         _progress = p;
+        if (p.Phase != JobPhase.Offline) _contact = DateTime.UtcNow;
         ShowJob();
         if (p.Preview is not { } text || Interlocked.Exchange(ref _previewBusy, 1) == 1) return;
         var source = _jobSource;
@@ -331,6 +359,7 @@ public partial class MainView : UserControl
             {
                 var entry = _store.Add(source.Name, svg, source.Png);
                 _rows.Insert(0, Row(entry));
+                App.Notifier?.Finished(source.Name, "", entry.Id);
                 ShowHistory();
                 // Inzwischen ein anderes Bild offen? Dann dort nicht stören
                 if (!ShowsJob) { Say($"„{source.Name}“ ist fertig und steht im Verlauf."); return; }
@@ -368,6 +397,7 @@ public partial class MainView : UserControl
             if (ShowsJob) View.Svg = null;
             _store.SetPending(null, null);
             _jobSource = null; _jobPreview = null; _jobRow = null;
+            App.Notifier?.Stopped();
             ShowHistory();
             ShowState();
             _ = CancelOnServerAsync(waiting.Server, waiting.Job);
@@ -426,6 +456,14 @@ public partial class MainView : UserControl
     {
         try { using var s = _store!.Source(e); return new(e, Bitmap.DecodeToWidth(s, 160)); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return new(e, null); }
+    }
+
+    /// <summary>Ergebnis aus einer Benachrichtigung zeigen.</summary>
+    public void OpenResult(string id)
+    {
+        if (_rows.FirstOrDefault(r => r.Entry!.Id == id) is not { } row) return;
+        ClosePlot();
+        if (_entry != row.Entry) OpenEntry(row.Entry!);
     }
 
     private void OpenEntry(ResultEntry entry)
@@ -538,7 +576,8 @@ public partial class MainView : UserControl
     {
         bool open = _source != null;
         Welcome.IsVisible = !open;
-        View.IsVisible = FitButton.IsVisible = ModeBox.IsVisible = open;
+        View.IsVisible = ModeBox.IsVisible = open;
+        ShowFit();
         TitleText.Text = _source?.Name ?? "VektorStudio";
         bool server = _store?.Settings.Server is { Length: > 0 };
         WelcomeServer.IsVisible = !server;
@@ -573,21 +612,29 @@ public partial class MainView : UserControl
             { Phase: JobPhase.Offline } => "Verbindung unterbrochen, neuer Versuch …",
             _ => "Verbinde …",
         };
+        // Ist der Server lange weg, nicht weiter am Akku zehren: Beim nächsten Öffnen der App wird nachgeholt
+        if (DateTime.UtcNow - _contact < KeepAlive) App.Notifier?.Running(_jobSource!.Name, JobText.Text, _started); else App.Notifier?.Stopped();
         var time = DateTime.UtcNow - _started;
         JobDetail.Text = $"{(int)time.TotalMinutes}:{time.Seconds:00} Minuten. Die App darf geschlossen werden, der Server rechnet weiter.";
     }
 
+    /// <summary>Auf ganz schmalen Bildschirmen ist kein Platz; Doppeltippen passt das Bild auch ein.</summary>
+    private void ShowFit() => FitButton.IsVisible = _source != null && (Bounds.Width <= 0 || Bounds.Width / _scale >= 350);
+
     private void Arrange()
     {
-        bool portrait = Bounds.Width > 0 && Bounds.Width < Bounds.Height;
+        // Platz in Maßen der skalierten Bedienung
+        double width = Bounds.Width / _scale, height = Bounds.Height / _scale;
+        bool portrait = width > 0 && width < height;
         // Einzeln ändern: Eine neue Liste misst Avalonia nicht neu
         Body.ColumnDefinitions[0].Width = portrait ? new GridLength(1, GridUnitType.Star) : new GridLength(300);
         Body.ColumnDefinitions[1].Width = portrait ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Body.RowDefinitions[1].Height = portrait ? new GridLength(Math.Min(400, Bounds.Height * 0.44)) : new GridLength(0);
+        Body.RowDefinitions[1].Height = portrait ? new GridLength(Math.Min(400, height * 0.44)) : new GridLength(0);
         Grid.SetColumn(Main, portrait ? 0 : 1);
         Grid.SetRow(Side, portrait ? 1 : 0);
-        PlotMode.Width = Bounds.Width < 480 ? 220 : 250;
-        ModeBox.Width = Bounds.Width < 480 ? 216 : 264;
+        PlotMode.Width = width < 480 ? 220 : 250;
+        ModeBox.Width = width < 480 ? 216 : 264;
+        ShowFit();
         PlotBody.ColumnDefinitions[0].Width = Body.ColumnDefinitions[0].Width;
         PlotBody.ColumnDefinitions[1].Width = Body.ColumnDefinitions[1].Width;
         PlotBody.RowDefinitions[1].Height = Body.RowDefinitions[1].Height;

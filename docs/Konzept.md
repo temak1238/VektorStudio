@@ -7,6 +7,7 @@ Bilder auf dem eigenen SwarmUI-Server in bearbeitbare SVG-Dateien umwandeln, mit
 - **Avalonia** wie StichIT: eine Oberfläche für beide Geräte. SVG zeichnet Svg.Skia (5.1.x, weil ab 5.2 SkiaSharp 4 nötig wäre, das nicht zu Avalonia 12.2 passt).
 - **Verbindung** über `/ComfyBackendDirect` von SwarmUI, damit nur ein Port offen sein muss. Ohne SwarmUI geht auch ComfyUI direkt.
 - **Status per Abfrage** (`history`, `queue`), die Live-Vorschau per WebSocket. Fällt der WebSocket aus, etwa weil Android die App schlafen legt, läuft der Auftrag trotzdem weiter. Seine Nummer wird gemerkt. Ist der Server weg, versucht die App es alle 30 Sekunden, beim Zurückkehren in die App und beim Neustart erneut. Zeit, in der das Gerät schläft, zählt nicht als Störung.
+- **Android im Hintergrund:** Ein Vordergrunddienst hält die App während einer Umwandlung wach und zeigt den Stand (`JobService`). Ist der Server 15 Minuten weg, endet er, um den Akku zu schonen. Die fertige Meldung kommt nur, wenn die App nicht zu sehen ist, und öffnet das Ergebnis.
 - **Abbrechen** immer mit der Nummer des Auftrags, damit nie eine fremde Generierung endet.
 - **Bild als temporärer Upload:** ComfyUI schreibt den Workflow in die Metadaten der SVG. Mit einem Bild als Base64 stünde dort das ganze Foto.
 - **SVG wird bereinigt**, bevor sie gezeigt oder gespeichert wird: keine Metadaten, Skripte, eingebetteten Bilder oder Verweise nach außen.

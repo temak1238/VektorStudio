@@ -309,6 +309,107 @@ public sealed class ViewTests : IDisposable
         win.Close();
     });
 
+    private sealed class FakeNotifier : IJobNotifier
+    {
+        public readonly List<string> Log = [];
+        private string? _text;
+        public bool Active;
+        public void Running(string name, string text, DateTime startedUtc) { Active = true; if (_text != text) Log.Add($"läuft {name}: {_text = text}"); }
+        public void Stopped() { Active = false; _text = null; }
+        public void Finished(string name, string text, string? resultId) => Log.Add(resultId == null ? $"Fehler {name}: {text}" : $"fertig {name} {resultId}");
+    }
+
+    [Fact]
+    public Task Benachrichtigt_über_Lauf_Ergebnis_und_Fehler() => Run(async () =>
+    {
+        using var f = new FakeComfy();
+        var store = new AppStore(_dir);
+        store.Settings.Server = f.Url;
+        var note = new FakeNotifier();
+        VektorStudio.App.App.Notifier = note;
+        try
+        {
+            var main = new MainView(store) { PollInterval = TimeSpan.FromMilliseconds(20), OfflineLimit = TimeSpan.FromMilliseconds(100), RetryInterval = TimeSpan.FromHours(1) };
+            var win = new Window { Width = 1200, Height = 760, Content = main };
+            win.Show(); main.Start();
+            await main.OpenAsync(new MemoryStream(TestImage()), "ball.png");
+            Click(main, "ConvertButton");
+            await Until(() => note.Log.Any(l => l.Contains("Wartet auf 2")), "Meldung zur Warteschlange");
+            Assert.True(note.Active);
+            f.Job = FakeComfy.State.Done;
+            await Until(() => !main.HasJob, "Ergebnis");
+            Assert.False(note.Active);
+            string id = store.List().Single().Id;
+            Assert.Equal("fertig ball " + id, note.Log[^1]);
+
+            // Antippen öffnet genau dieses Ergebnis, auch aus dem Plotter-Fenster heraus
+            await main.OpenAsync(new MemoryStream(TestImage()), "anderes.png");
+            Click(main, "TraceButton");
+            main.OpenResult(id);
+            Assert.Equal("ball", Get<TextBlock>(main, "TitleText").Text);
+            Assert.False(Get<Grid>(main, "PlotPanel").IsVisible);
+            main.OpenResult("gibt-es-nicht");
+            Assert.NotNull(main.CurrentSvg);
+
+            f.Job = FakeComfy.State.Error;
+            Click(main, "VariantButton");
+            await Until(() => note.Log[^1].StartsWith("Fehler ball"), "Fehlermeldung");
+            Assert.False(note.Active);
+
+            // Server lange weg: Der Dienst endet, der Auftrag bleibt
+            f.Job = FakeComfy.State.Running;
+            Click(main, "ConvertButton");
+            await Until(() => store.Settings.Pending != null, "Auftrag");
+            f.Down = true;
+            await Until(() => !main.IsRunning, "aufgegeben", 1500);
+            Assert.True(note.Active);
+            main.KeepAlive = TimeSpan.Zero;
+            main.RetryJob();
+            await Until(() => !note.Active && !main.IsRunning, "Dienst beendet", 1500);
+            Assert.True(main.HasJob);
+            Click(main, "CancelButton");
+            Assert.False(main.HasJob);
+            win.Close();
+        }
+        finally { VektorStudio.App.App.Notifier = null; }
+    });
+
+    [Fact]
+    public Task Größe_der_Bedienung() => Run(async () =>
+    {
+        var store = new AppStore(_dir);
+        store.Add("ball", SvgText.Clean(FakeComfy.Svg), TestImage());
+        var (main, win) = Open(store);
+        Get<ListBox>(main, "History").SelectedIndex = 0;
+        Rect Seen(string name) { var c = Get<Control>(main, name); var a = c.TranslatePoint(default, win)!.Value; var b = c.TranslatePoint(new Point(c.Bounds.Width, c.Bounds.Height), win)!.Value; return new(a, b); }
+        foreach (var (w, h) in new[] { (1280, 800), (800, 1280), (411, 890) })
+            foreach (int scale in new[] { 60, 100, 130 })
+            {
+                win.Width = w; win.Height = h;
+                Get<NumberSlider>(main, "ScaleInput").Value = scale;
+                // Die Anordnung folgt erst nach dem laufenden Layoutdurchgang
+                await Until(() => Get<Button>(main, "FitButton").IsVisible == (w * 100.0 / scale >= 350), "Anordnung");
+                for (int i = 0; i < 3; i++) { await Task.Delay(15); Dispatcher.UIThread.RunJobs(); }
+                Assert.Equal(48 * scale / 100.0, Seen("MenuButton").Width, 0.6);
+                foreach (string name in new[] { "MenuButton", "ModeBox", "FitButton", "OpenButton", "View", "History" })
+                {
+                    if (!Get<Control>(main, name).IsVisible) { Assert.Equal("FitButton", name); continue; }
+                    var a = Seen(name);
+                    Assert.True(a.X >= -1 && a.Right <= w + 1.5 && a.Bottom <= h + 1.5 && a.Width > 0, $"{w} × {h}, {scale} %, {name}: {a}");
+                }
+                Assert.True(Seen("MenuButton").Right <= Seen("ModeBox").X && Seen("View").Height > 120, $"{w} × {h}, {scale} %: {Seen("ModeBox")} {Seen("View")}");
+                Shot(win, $"12-größe-{scale}-{w}x{h}");
+            }
+        // Beim Schließen des Menüs wird die Größe gemerkt
+        var menu = Get<Button>(main, "MenuButton");
+        menu.Flyout!.ShowAt(menu); Dispatcher.UIThread.RunJobs();
+        Get<NumberSlider>(main, "ScaleInput").Value = 80;
+        menu.Flyout.Hide(); Dispatcher.UIThread.RunJobs();
+        Assert.Equal(80, new AppStore(_dir).Settings.Scale);
+        Assert.Equal(80, new MainView(new AppStore(_dir)).FindControl<NumberSlider>("ScaleInput")!.Value);
+        win.Close();
+    });
+
     [Fact]
     public Task Kaputtes_Bild_und_PNG() => Run(async () =>
     {

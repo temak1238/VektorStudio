@@ -3,5 +3,10 @@
      Bilder kommen über die Dateiauswahl oder „Teilen“, deshalb keine Speicher-Berechtigung. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Während einer Umwandlung im Hintergrund wach bleiben und Bescheid geben -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <application android:label="VektorStudio" android:icon="@drawable/icon" android:largeHeap="true" android:usesCleartextTraffic="true" android:allowBackup="false" />
 </manifest>

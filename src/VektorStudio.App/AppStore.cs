@@ -15,6 +15,8 @@ public sealed class Settings
     public string Server { get; set; } = "";
     /// <summary>true = dunkel, false = hell, null = wie das Gerät.</summary>
     public bool? Dark { get; set; }
+    /// <summary>Größe der Bedienung in Prozent.</summary>
+    public int Scale { get; set; } = 100;
     public string? SkippedUpdate { get; set; }
     public int Motif { get; set; }
     public int Length { get; set; } = 2;

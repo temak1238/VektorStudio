@@ -8,7 +8,8 @@ Wandelt Bilder auf dem eigenen [SwarmUI](https://github.com/mcmonkeyprojects/Swa
 - als SVG oder PNG speichern, alle Ergebnisse bleiben im Verlauf
 - **Schwarz-Weiß-Zeichnungen direkt nachzeichnen**, ohne KI und ohne Server: aus Datei, Scan oder Handyfoto wird eine Schnittdatei, die genau den Linien folgt. Schatten werden ausgeglichen, zu dünne Linien lassen sich gezielt auf eine Mindestbreite bringen. Gedacht zum Beispiel für Flexfolie auf T-Shirts (in Design Space „Spiegeln“ einschalten)
 - **für den Plotter exportieren** (z. B. Cricut Design Space): je Farbe eine Lage mit geschlossenen Schnittpfaden, Breite in Millimetern, Warnung bei zu dünnen Stegen und zu kleinen Teilen
-- die App darf währenddessen geschlossen werden, der Server rechnet weiter
+- die App darf währenddessen geschlossen werden, der Server rechnet weiter; auf Android meldet eine Benachrichtigung das fertige Bild
+- helles und dunkles Design, Größe der Bedienung einstellbar
 
 Am besten gelingen Logos, Diagramme und klare Zeichnungen. Fotos werden zu vereinfachten Illustrationen. Das Ergebnis schreibt ein Sprachmodell: Einzelheiten, Gesichter und Texte können vom Original abweichen.
 
