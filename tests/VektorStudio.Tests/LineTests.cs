@@ -124,6 +124,101 @@ public class LineTests(ITestOutputHelper log)
     }
 
     [Fact]
+    public void Verstärkt_nur_dünne_Stellen_auf_die_Mindestbreite()
+    {
+        // 100 mm breit, 10 Punkte je mm: Keil von 0,3 auf 4 mm, feine Schräge, kräftiges Quadrat, feiner Bogen
+        SKImage Make()
+        {
+            using var s = SKSurface.Create(new SKImageInfo(1100, 900));
+            s.Canvas.Clear(SKColors.White);
+            using var fill = new SKPaint { IsAntialias = true };
+            using var fine = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 4 };
+            using var wedge = new SKPath();
+            wedge.MoveTo(50, 98.5f); wedge.LineTo(1050, 80); wedge.LineTo(1050, 120); wedge.LineTo(50, 101.5f); wedge.Close();
+            s.Canvas.DrawPath(wedge, fill);
+            s.Canvas.DrawLine(100, 200, 700, 500, fine);
+            s.Canvas.DrawRect(800, 250, 200, 200, fill);
+            s.Canvas.DrawOval(300, 700, 200, 120, fine);
+            return s.Snapshot();
+        }
+        using var image = Make();
+        var before = PlotRender.Trace(image, new(100)); var after = PlotRender.Trace(image, new(100, MinLineMm: 1.2));
+        Assert.True(before.Layers[0].ThinSpots.Count >= 3);
+        Assert.Empty(after.Layers[0].ThinSpots);
+        Assert.Equal((4, 1, 0), (after.Layers[0].Pieces, after.Layers[0].Holes, after.Closed));
+        if (Environment.GetEnvironmentVariable("VEKTORSTUDIO_BILDER") is { Length: > 0 } dir)
+            foreach (var (r, n) in new[] { (before, "duenn-vorher"), (after, "duenn-nachher") }) File.WriteAllBytes(Path.Combine(dir, n + ".png"), SvgImage.Load(r.ToSvg("x"))!.ToPng(1000));
+
+        // Breite senkrecht zur Linie an bekannten Stellen (Koordinaten des Bildes), in mm
+        double Width(PlotResult r, double x, double y, double dx, double dy)
+        {
+            using var p = SKPath.ParseSvgPathData(r.Layers[0].Path);
+            p.FillType = SKPathFillType.EvenOdd;
+            double k = r.WidthMm / (r.Area.Width * 1100), len = Math.Sqrt(dx * dx + dy * dy), n = 0;
+            for (double t = -6; t <= 6; t += .01)
+                if (p.Contains((float)((x - r.Area.X * 1100) * k + t * dx / len), (float)((y - r.Area.Y * 900) * k + t * dy / len))) n += .01;
+            return n;
+        }
+        log.WriteLine($"Schräge {Width(before, 400, 350, -1, 2):0.00} → {Width(after, 400, 350, -1, 2):0.00}, Bogen {Width(before, 300, 580, 0, 1):0.00} → {Width(after, 300, 580, 0, 1):0.00}, "
+            + "Keil " + string.Join(", ", new[] { 100, 200, 300, 500, 900 }.Select(x => $"{Width(before, x, 100, 0, 1):0.00} → {Width(after, x, 100, 0, 1):0.00}")));
+        Assert.InRange(Width(after, 400, 350, -1, 2), 1.1, 1.3);
+        Assert.InRange(Width(after, 300, 580, 0, 1), 1.1, 1.3);
+        Assert.InRange(Width(after, 200, 100, 0, 1), 1.1, 1.3);
+        // Wo es schon breit genug war, ändert sich nichts
+        foreach (int x in new[] { 500, 900 }) Assert.InRange(Width(after, x, 100, 0, 1) - Width(before, x, 100, 0, 1), -.06, .06);
+        Assert.InRange(Width(after, 900, 350, 0, 1) + Width(after, 900, 350, 1, 0), 23.8, 24.2);   // Quadrat 20 mm, gemessen wird bis ±6
+    }
+
+    [Fact]
+    public void Meldet_zugelaufene_Zwischenräume()
+    {
+        using var s = SKSurface.Create(new SKImageInfo(1000, 1000));
+        s.Canvas.Clear(SKColors.White);
+        using var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 3 };
+        s.Canvas.DrawCircle(500, 500, 450, p);
+        s.Canvas.DrawRect(480, 480, 13, 13, p);
+        using var image = s.Snapshot();
+        Assert.Equal(0, PlotRender.Trace(image, new(100, MinPartMm2: .2)).Closed);
+        Assert.Equal(1, PlotRender.Trace(image, new(100, MinPartMm2: .2, MinLineMm: 2)).Closed);
+    }
+
+    [Theory]
+    [InlineData(30, 1)]
+    [InlineData(40, 2)]
+    [InlineData(100, 1)]
+    [InlineData(100, 3)]
+    public void Feine_Linien_verschwinden_nicht(int widthMm, float stroke)
+    {
+        using var s = SKSurface.Create(new SKImageInfo(1500, 1500));
+        s.Canvas.Clear(SKColors.White);
+        using var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = stroke };
+        for (int i = 0; i < 12; i++) { s.Canvas.DrawLine(100 + i * 100, 100, 160 + i * 100, 1400, p); s.Canvas.DrawCircle(750, 750, 40 + i * 50, p); }
+        using var image = s.Snapshot();
+        var r = PlotRender.Trace(image, new(widthMm, MinPartMm2: .1));
+        double k = widthMm / 1300.0, want = (12 * 1301.4 + Enumerable.Range(0, 12).Sum(i => 2 * Math.PI * (40 + i * 50))) * stroke * k * k;
+        double got = r.Layers.Count == 0 ? 0 : PlotTests.Area(r.Layers[0].Path);
+        log.WriteLine($"fein {widthMm} mm, {stroke} px: {got / want:P0} der Fläche, {(r.Layers.Count == 0 ? 0 : r.Layers[0].Path.Length / 1024)} KB");
+        Assert.InRange(got / want, .8, stroke == 1 ? 1.7 : 1.25);   // Linien unter 0,1 mm dürfen etwas kräftiger werden, aber nie fehlen
+    }
+
+    /// <summary>Gemeldet vom Tablet: „Kleinste Teile“ 0 ließ winzige Krümel übrig, die Berechnung brach ab.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1.2)]
+    public void Viele_winzige_Krümel_brechen_nichts_ab(double minLine)
+    {
+        var rnd = new Random(3);
+        using var s = SKSurface.Create(new SKImageInfo(1200, 1200));
+        s.Canvas.Clear(SKColors.White);
+        using var p = new SKPaint { IsAntialias = true };
+        for (int i = 0; i < 1500; i++) { float x = rnd.Next(1200), y = rnd.Next(1200), r = .4f + (float)rnd.NextDouble() * 2.5f; if (i % 2 == 0) s.Canvas.DrawCircle(x, y, r, p); else s.Canvas.DrawRect(x, y, r * 2, r, p); }
+        s.Canvas.DrawRect(500, 500, 200, 200, p);
+        using var image = s.Snapshot();
+        foreach (double smooth in new[] { 0, .06, .3 })
+            Assert.True(PlotRender.Trace(image, new(100, MinPartMm2: 0, SmoothMm: smooth, MinLineMm: minLine)).Layers[0].Pieces > 100);
+    }
+
+    [Fact]
     public void Helle_Zeichnung_leeres_Blatt_und_Flecken()
     {
         var light = PlotRender.Trace(Clean(800, SKColors.White, new SKColor(20, 20, 30)), new(180, Invert: true));

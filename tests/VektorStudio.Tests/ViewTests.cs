@@ -220,6 +220,11 @@ public sealed class ViewTests : IDisposable
         Get<ListBox>(main, "PlotMode").SelectedIndex = 1;
         Assert.NotNull(Get<CompareView>(main, "PlotView").Original);
         Shot(win, "9-nachzeichnen");
+        Get<CheckBox>(main, "LineStrengthen").IsChecked = true;
+        Assert.True(Get<NumberSlider>(main, "LineMin").IsVisible);
+        await Until(() => Get<Button>(main, "PlotSave").IsEnabled, "verstärkte Linien", 3000);
+        Assert.True(new AppStore(_dir).Settings.LineStrengthen);
+        Shot(win, "10-verstaerkt");
         Get<NumberSlider>(main, "LineThicken").Value = 10;
         Assert.False(Get<Button>(main, "PlotSave").IsEnabled);
         await Until(() => Get<Button>(main, "PlotSave").IsEnabled, "breitere Linien", 3000);

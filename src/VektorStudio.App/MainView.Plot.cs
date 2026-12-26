@@ -28,14 +28,14 @@ public partial class MainView
     {
         PlotWidth.Value = s.PlotWidth; PlotColors.Value = s.PlotColors; PlotDetail.Value = s.PlotDetail;
         PlotBackground.IsChecked = s.PlotBackground; PlotUnderlap.IsChecked = s.PlotUnderlap;
-        LineInk.Value = s.LineInk; LineThicken.Value = s.LineThicken; LineSmooth.Value = s.LineSmooth; LineEvenLight.IsChecked = s.LineEvenLight;
+        LineInk.Value = s.LineInk; LineThicken.Value = s.LineThicken; LineSmooth.Value = s.LineSmooth; LineMin.Value = s.LineMin; LineStrengthen.IsChecked = s.LineStrengthen; LineEvenLight.IsChecked = s.LineEvenLight;
         PlotButton.Click += (_, _) => OpenPlot(false);
         TraceButton.Click += (_, _) => OpenPlot(true);
         PlotMode.SelectionChanged += (_, _) => PlotView.Mode = (ViewMode)Math.Max(0, PlotMode.SelectedIndex);
         PlotClose.Click += (_, _) => ClosePlot();
         PlotSave.Click += async (_, _) => await SavePlotAsync();
-        foreach (var n in new[] { PlotWidth, PlotColors, PlotDetail, LineInk, LineThicken, LineSmooth }) n.ValueChanged += _ => PlotChanged();
-        foreach (var c in new[] { PlotBackground, PlotUnderlap, LineEvenLight, LineInvert }) c.IsCheckedChanged += (_, _) => PlotChanged();
+        foreach (var n in new[] { PlotWidth, PlotColors, PlotDetail, LineInk, LineThicken, LineSmooth, LineMin }) n.ValueChanged += _ => PlotChanged();
+        foreach (var c in new[] { PlotBackground, PlotUnderlap, LineEvenLight, LineInvert, LineStrengthen }) c.IsCheckedChanged += (_, _) => PlotChanged();
         _plotDelay.Tick += (_, _) => { _plotDelay.Stop(); _ = BuildPlotAsync(); };
     }
 
@@ -69,7 +69,7 @@ public partial class MainView
         {
             s.PlotWidth = PlotWidth.Value; s.PlotColors = PlotColors.Value; s.PlotDetail = PlotDetail.Value;
             s.PlotBackground = PlotBackground.IsChecked == true; s.PlotUnderlap = PlotUnderlap.IsChecked == true;
-            s.LineInk = LineInk.Value; s.LineThicken = LineThicken.Value; s.LineSmooth = LineSmooth.Value; s.LineEvenLight = LineEvenLight.IsChecked == true;
+            s.LineInk = LineInk.Value; s.LineThicken = LineThicken.Value; s.LineSmooth = LineSmooth.Value; s.LineMin = LineMin.Value; s.LineStrengthen = LineStrengthen.IsChecked == true; s.LineEvenLight = LineEvenLight.IsChecked == true;
         });
         if (!PlotPanel.IsVisible) return;
         // Bis zur neuen Berechnung nichts speichern, was nicht zu den Einstellungen passt
@@ -84,7 +84,7 @@ public partial class MainView
         _plotting?.Cancel();
         using var cancel = _plotting = new CancellationTokenSource();
         var options = new PlotOptions(PlotWidth.Value, PlotColors.Value, PlotBackground.IsChecked == true, PlotUnderlap.IsChecked == true, PlotDetail.Value);
-        var lines = new LineOptions(PlotWidth.Value, LineInk.Value, LineThicken.Value / 10.0, PlotDetail.Value, LineEvenLight.IsChecked == true, LineInvert.IsChecked == true, LineSmooth.Value * .03);
+        var lines = new LineOptions(PlotWidth.Value, LineInk.Value, LineThicken.Value / 10.0, PlotDetail.Value, LineEvenLight.IsChecked == true, LineInvert.IsChecked == true, LineSmooth.Value * .03, LineStrengthen.IsChecked == true ? LineMin.Value / 10.0 : 0);
         var (trace, svg, source) = (_tracing, _plotSvg, _plotSource);
         PlotBusy.IsVisible = true;
         PlotSave.IsEnabled = false;
@@ -146,8 +146,9 @@ public partial class MainView
         int pieces = used.Sum(l => l.Pieces), thin = used.Sum(l => l.ThinSpots.Count);
         PlotInfo.Text = $"{plot.WidthMm.ToString("0", De)} × {plot.HeightMm.ToString("0", De)} mm, {used.Count} {(used.Count == 1 ? "Lage" : "Lagen")}, {pieces} {(pieces == 1 ? "Teil" : "Teile")}";
         var hints = new List<string>();
-        if (thin > 0) hints.Add($"{thin} {(thin == 1 ? "Stelle ist" : "Stellen sind")} schmaler als {PlotBuilder.MinBridgeMm:0} mm (rot eingekreist) und können beim Entgittern reißen." + (_tracing ? " „Linien breiter“ hilft." : ""));
+        if (thin > 0) hints.Add($"{thin} {(thin == 1 ? "Stelle ist" : "Stellen sind")} schmaler als {PlotBuilder.MinBridgeMm:0} mm (rot eingekreist) und können beim Entgittern reißen." + (_tracing ? " „Dünne Linien verstärken“ hilft." : ""));
         if (plot.Dropped > 0) hints.Add($"{plot.Dropped} {(plot.Dropped == 1 ? "Teil oder Loch war" : "Teile oder Löcher waren")} kleiner als {PlotDetail.Value} mm² und {(plot.Dropped == 1 ? "fehlt" : "fehlen")}.");
+        if (plot.Closed > 0) hints.Add($"{plot.Closed} {(plot.Closed == 1 ? "Zwischenraum ist" : "Zwischenräume sind")} durch das Verbreitern zugelaufen. Weniger verstärken oder größer schneiden hilft.");
         PlotWarning.IsVisible = hints.Count > 0;
         PlotWarning.Text = string.Join("\n", hints);
         ShowPlotSave();

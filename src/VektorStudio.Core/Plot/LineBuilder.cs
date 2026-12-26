@@ -3,11 +3,12 @@ namespace VektorStudio.Core.Plot;
 /// <param name="WidthMm">Breite des Motivs.</param>
 /// <param name="Ink">0 bis 100: wie viel als schwarz zählt; 50 = selbst bestimmt.</param>
 /// <param name="ThickenMm">So viel breiter werden alle Linien.</param>
+/// <param name="MinLineMm">Nur schmalere Stellen auf diese Breite anheben; 0 = nicht.</param>
 /// <param name="MinPartMm2">Kleinere Flecken und Löcher entfallen.</param>
 /// <param name="EvenLight">Schatten und Papierton ausgleichen (Scan, Handyfoto).</param>
 /// <param name="SmoothMm">Unruhe der Linien bis zu dieser Größe glätten.</param>
 /// <param name="Invert">Helle Zeichnung auf dunklem Grund.</param>
-public sealed record LineOptions(double WidthMm = 100, int Ink = 50, double ThickenMm = 0, double MinPartMm2 = 1, bool EvenLight = true, bool Invert = false, double SmoothMm = .09);
+public sealed record LineOptions(double WidthMm = 100, int Ink = 50, double ThickenMm = 0, double MinPartMm2 = 1, bool EvenLight = true, bool Invert = false, double SmoothMm = .09, double MinLineMm = 0);
 
 /// <summary>Schwarz-Weiß-Zeichnung direkt nachzeichnen, ohne KI: Alles Schwarze wird ein geschlossener Pfad.</summary>
 public static class LineBuilder
@@ -40,10 +41,10 @@ public static class LineBuilder
         (_, cw, ch, left, top) = PlotBuilder.Crop(labels, w, h);
         if (cw == 0) return new(0, 0, []);
         ppm = cw / Math.Max(1, o.WidthMm - o.ThickenMm);
-        double grow = o.ThickenMm / 2 * ppm;
+        double grow = o.ThickenMm / 2 * ppm, least = o.MinLineMm / 2 * ppm;
         ct.ThrowIfCancellationRequested();
 
-        int pad = (int)Math.Ceiling(grow) + 2;
+        int pad = (int)Math.Ceiling(grow + least) + 3;
         int W = cw + 2 * pad, H = ch + 2 * pad;
         var mask = new bool[W * H];
         var edge = new float[W * H];
@@ -58,22 +59,29 @@ public static class LineBuilder
                 // Wo ein Fleck entfernt oder ein Loch gefüllt wurde, gilt die neue Zuordnung
                 edge[d] = on == field[s] >= .5f ? field[s] : on ? 1 : 0;
             }
+        int gaps = grow > 0 || least > 0 ? Gaps(mask, W, H) : 0, closed = 0;
         if (grow > 0)
         {
             var distance = MaskOps.DistanceToFalse(Array.ConvertAll(mask, m => !m), W, H);
             edge = Array.ConvertAll(distance, d => Math.Clamp((float)(1 + grow - Math.Sqrt(d)), 0, 1));
             mask = Array.ConvertAll(edge, e => e >= .5f);
         }
+        if (least > 0) ThinLines.Strengthen(mask, edge, W, H, least);
+        if (grow > 0 || least > 0) closed = Math.Max(0, gaps - Gaps(mask, W, H));
         ct.ThrowIfCancellationRequested();
 
-        // Zugabe wieder abschneiden, damit das Motiv genau am Rand der Datei beginnt
-        int cut = pad - (int)Math.Round(grow), fw = W - 2 * cut, fh = H - 2 * cut;
-        T[] Trim<T>(T[] a) { var r = new T[fw * fh]; for (int y = 0; y < fh; y++) Array.Copy(a, (y + cut) * W + cut, r, y * fw, fw); return r; }
+        // Zugabe wieder abschneiden, damit das Motiv genau am Rand der Datei beginnt und die Breite stimmt
+        var (_, fw, fh, cutX, cutY) = PlotBuilder.Crop(Array.ConvertAll(mask, m => m ? 1 : 0), W, H);
+        ppm = fw / o.WidthMm;
+        T[] Trim<T>(T[] a) { var r = new T[fw * fh]; for (int y = 0; y < fh; y++) Array.Copy(a, (y + cutY) * W + cutX, r, y * fw, fw); return r; }
         var layer = PlotBuilder.Trace("#000000", Trim(mask), Trim(edge), fw, fh, ppm, o.MinPartMm2,
             Math.Clamp(Math.Max(o.SmoothMm * ppm * .7, .45 * scale), 1.2, 8), Math.Clamp(Math.Max(o.SmoothMm * ppm, .3 * scale), .6, 12));
         return new(fw / ppm, fh / ppm, layer.Path == "" ? [] : [layer], dropped,
-            new((left - pad + cut) / (double)fullW, (top - pad + cut) / (double)fullH, fw / (double)fullW, fh / (double)fullH));
+            new((left - pad + cutX) / (double)fullW, (top - pad + cutY) / (double)fullH, fw / (double)fullW, fh / (double)fullH), closed);
     }
+
+    /// <summary>Zahl der Zwischenräume samt Umgebung.</summary>
+    private static int Gaps(bool[] mask, int w, int h) => MaskOps.Components(mask, w, h, out _).Count(r => r.Label == 0);
 
     private static float[] Gray(byte[] rgba, bool invert)
     {

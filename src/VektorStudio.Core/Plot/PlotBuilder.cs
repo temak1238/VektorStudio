@@ -21,8 +21,9 @@ public sealed record PlotLayer(string Color, string Path, int Pieces, int Holes,
 public readonly record struct PlotArea(double X, double Y, double Width, double Height);
 
 /// <param name="Layers">Von hinten nach vorne.</param>
+/// <param name="Closed">Zwischenräume, die beim Verstärken zugelaufen sind.</param>
 /// <param name="Dropped">Teile und Löcher, die für die Mindestgröße zu klein waren.</param>
-public sealed record PlotResult(double WidthMm, double HeightMm, IReadOnlyList<PlotLayer> Layers, int Dropped = 0, PlotArea Area = default)
+public sealed record PlotResult(double WidthMm, double HeightMm, IReadOnlyList<PlotLayer> Layers, int Dropped = 0, PlotArea Area = default, int Closed = 0)
 {
     /// <param name="use">Welche Lagen; null = alle.</param>
     /// <param name="marks">Dünne Stellen rot einkreisen, nur für die Vorschau.</param>
@@ -157,10 +158,8 @@ public static class PlotBuilder
         int pad = (int)r + 3, W = w + 2 * pad, H = h + 2 * pad;
         var big = new bool[W * H];
         for (int y = 0; y < h; y++) Array.Copy(m, y * w, big, (y + pad) * W + pad, w);
-        var open = MaskOps.Dilate(MaskOps.Erode(big, W, H, r), W, H, r + .7);
-        for (int i = 0; i < big.Length; i++) big[i] &= !open[i];
-        return MaskOps.Components(big, W, H, out _).Where(c => c.Label == 1 && c.Area > 2 * r * r)
-            .Select(c => new Pt((c.Cx - pad + .5) / ppm, (c.Cy - pad + .5) / ppm)).ToList();
+        ThinLines.Find(big, W, H, r, out var spots);
+        return spots.Select(c => new Pt((c.Cx - pad + .5) / ppm, (c.Cy - pad + .5) / ppm)).ToList();
     }
 
     internal static (int[], int, int, int, int) Crop(int[] labels, int w, int h)

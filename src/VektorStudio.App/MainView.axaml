@@ -166,7 +166,12 @@
               <local:NumberSlider x:Name="PlotWidth" Label="Breite in mm" Minimum="10" Maximum="600" SliderMaximum="300" Value="100" />
               <StackPanel x:Name="LineSettings" Spacing="12">
                 <local:NumberSlider x:Name="LineInk" Label="Schwarzanteil (50 = automatisch)" Minimum="5" Maximum="95" SliderMaximum="95" Value="50" />
-                <local:NumberSlider x:Name="LineThicken" Label="Linien breiter um (1/10 mm)" Minimum="0" Maximum="50" SliderMaximum="20" Value="0" />
+                <StackPanel Spacing="4">
+                  <CheckBox x:Name="LineStrengthen" Content="Dünne Linien verstärken" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="dim" Text="Nur zu schmale Stellen werden breiter, kräftige Linien bleiben, wie sie sind." />
+                  <local:NumberSlider x:Name="LineMin" Label="Mindestbreite (1/10 mm)" Minimum="3" Maximum="50" SliderMaximum="30" Value="12" IsVisible="{Binding #LineStrengthen.IsChecked}" />
+                </StackPanel>
+                <local:NumberSlider x:Name="LineThicken" Label="Alle Linien breiter um (1/10 mm)" Minimum="0" Maximum="50" SliderMaximum="20" Value="0" />
                 <local:NumberSlider x:Name="LineSmooth" Label="Glätten" Minimum="0" Maximum="20" SliderMaximum="10" Value="3" />
               </StackPanel>
               <local:NumberSlider x:Name="PlotColors" Label="Höchstens Farben" Minimum="1" Maximum="12" SliderMaximum="12" Value="6" />

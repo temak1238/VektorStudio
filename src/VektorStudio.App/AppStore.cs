@@ -26,6 +26,9 @@ public sealed class Settings
     public int LineInk { get; set; } = 50;
     /// <summary>In Zehntelmillimetern.</summary>
     public int LineThicken { get; set; }
+    public bool LineStrengthen { get; set; }
+    /// <summary>Mindestbreite in Zehntelmillimetern.</summary>
+    public int LineMin { get; set; } = 12;
     public int LineSmooth { get; set; } = 3;
     public bool LineEvenLight { get; set; } = true;
     public PendingJob? Pending { get; set; }

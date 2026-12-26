@@ -19,6 +19,9 @@ Bilder auf dem eigenen SwarmUI-Server in bearbeitbare SVG-Dateien umwandeln, mit
 
 - **Direktes Nachzeichnen** (`LineBuilder`) für Schwarz-Weiß: Die Kontur folgt den Graustufen am Linienrand statt einem harten Schwarz-Weiß-Bild. Papierton und Schatten werden vorher herausgerechnet, die Kontur zwischen den Ecken geglättet. Gemessen an einer Zeichnung mit bekannter Form (180 mm breit): größte Abweichung 0,25 mm, auch bei einem künstlich verschlechterten Foto (`LineTests`).
 
+- **Dünne Linien verstärken** (`ThinLines`): Um die Mittellinie zu schmaler Stellen kommt die Mindestbreite, breitere Stellen bleiben unverändert, der Übergang läuft weich aus. Laufen dabei Zwischenräume zu, meldet die App es.
+- **Weichzeichnen** der Kanten spart dünne Linien und Spalte aus, sonst verschwänden sie bei kleinen Motiven.
+
 ## Stufen
 | | Inhalt | Stand |
 |---|---|---|

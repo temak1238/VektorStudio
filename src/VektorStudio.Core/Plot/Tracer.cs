@@ -14,7 +14,7 @@ internal static class Tracer
         int W = w + 2 * P, H = h + 2 * P;
         var f = new float[W * H];
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) f[(y + P) * W + x + P] = field[y * w + x];
-        f = Blur(f, W, H, sigma);
+        f = Soften(f, W, H, sigma);
         // Kante waagerecht (x,y)-(x+1,y): 2*i, senkrecht (x,y)-(x,y+1): 2*i+1
         var next = new Dictionary<int, int>();
         var e = new int[4]; var kind = new int[4];
@@ -37,9 +37,11 @@ internal static class Tracer
                 }
             }
         var res = new List<List<Pt>>();
-        while (next.Count > 0)
+        // Über eine Kopie der Anfänge: Immer wieder den ersten Eintrag zu suchen dauert bei vielen kleinen Teilen ewig
+        foreach (int start in next.Keys.ToArray())
         {
-            int start = next.Keys.First(), cur = start;
+            if (!next.ContainsKey(start)) continue;
+            int cur = start;
             var l = new List<Pt>();
             while (next.Remove(cur, out int n))
             {
@@ -54,6 +56,25 @@ internal static class Tracer
             res.Add(l);
         }
         return res;
+    }
+
+    /// <summary>Weichzeichnen, ohne dass schmale Linien oder Spalte dabei verschwinden: Dort bleibt es bei einem Hauch.</summary>
+    static float[] Soften(float[] f, int w, int h, double sigma)
+    {
+        var soft = Blur(f, w, h, sigma);
+        const double light = .6;
+        if (sigma <= light) return soft;
+        double r = 1.5 * sigma;
+        var on = Array.ConvertAll(f, v => v >= .5f);
+        var thin = ThinLines.Find(on, w, h, r, out _, whole: true);
+        var gaps = ThinLines.Find(Array.ConvertAll(on, v => !v), w, h, r, out _, whole: true);
+        for (int i = 0; i < thin.Length; i++) thin[i] |= gaps[i];
+        if (!thin.Contains(true)) return soft;
+        // Weich überblenden, sonst entstünden Stufen, wo eine Linie breiter wird
+        var share = Blur(Array.ConvertAll(MaskOps.Dilate(thin, w, h, 2 * sigma), v => v ? 1f : 0f), w, h, sigma);
+        var crisp = Blur(f, w, h, light);
+        for (int i = 0; i < soft.Length; i++) soft[i] += (crisp[i] - soft[i]) * share[i];
+        return soft;
     }
 
     internal static float[] Blur(float[] f, int w, int h, double sigma)
@@ -145,7 +166,7 @@ internal static class Tracer
         int n = p.Count;
         var room = new int[n];
         Array.Fill(room, Math.Min(window, (n - 1) / 6));
-        foreach (int c in corners) for (int j = 0; j < window; j++) { int a = (c + j) % n, b = (c - j + n) % n; room[a] = Math.Min(room[a], j); room[b] = Math.Min(room[b], j); }
+        foreach (int c in corners) for (int j = 0; j < Math.Min(window, n); j++) { int a = (c + j) % n, b = (c - j + n) % n; room[a] = Math.Min(room[a], j); room[b] = Math.Min(room[b], j); }
         var res = new List<Pt>(n);
         for (int i = 0; i < n; i++)
         {
