@@ -1,0 +1,177 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:VektorStudio.App"
+             x:Class="VektorStudio.App.MainView"
+             Background="{DynamicResource Ground}" Foreground="{DynamicResource Text}">
+  <Grid RowDefinitions="64,*">
+    <!-- Kopfleiste -->
+    <Border Background="{DynamicResource Panel}">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="8,0,12,0">
+        <Button x:Name="MenuButton" Classes="icon" VerticalAlignment="Center" ToolTip.Tip="Menü" AutomationProperties.Name="Menü">
+          <local:StrokeIcon Kind="menu" />
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <ScrollViewer>
+                <StackPanel Width="300" Spacing="2">
+                  <Button x:Name="MenuOpen" Classes="menu">
+                    <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="photo" /><TextBlock Text="Bild öffnen" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
+                  <Button x:Name="MenuServer" Classes="menu">
+                    <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="server" /><TextBlock Text="Server einrichten" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
+                  <Button x:Name="DeleteResult" Classes="menu" IsEnabled="False">
+                    <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="trash" /><TextBlock Text="Ergebnis löschen" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
+                  <Separator />
+                  <TextBlock Text="Design" Classes="dim" Margin="14,4,0,2" />
+                  <ListBox x:Name="DesignBox" Classes="seg even" SelectedIndex="0" AutomationProperties.Name="Design">
+                    <ListBoxItem Content="Automatisch" /><ListBoxItem Content="Hell" /><ListBoxItem Content="Dunkel" />
+                  </ListBox>
+                  <Button x:Name="UpdateSearch" Classes="menu" IsVisible="False">
+                    <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="update" /><TextBlock Text="Nach Updates suchen" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
+                  <TextBlock x:Name="VersionText" Classes="dim" Margin="14,4,0,4" />
+                </StackPanel>
+              </ScrollViewer>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <TextBlock x:Name="TitleText" Grid.Column="1" Text="VektorStudio" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+        <ListBox x:Name="ModeBox" Grid.Column="2" Classes="seg even" VerticalAlignment="Center" SelectedIndex="0" IsVisible="False" Width="264" AutomationProperties.Name="Ansicht">
+          <ListBoxItem Content="SVG" /><ListBoxItem Content="Vergleich" /><ListBoxItem Content="Original" />
+        </ListBox>
+        <Button x:Name="FitButton" Grid.Column="3" Classes="icon" VerticalAlignment="Center" Margin="4,0,0,0" ToolTip.Tip="Einpassen" AutomationProperties.Name="Einpassen" IsVisible="False"><local:StrokeIcon Kind="fit" /></Button>
+      </Grid>
+    </Border>
+
+    <!-- Quer: Bedienung links; hochkant unter dem Bild (siehe Arrange) -->
+    <Grid x:Name="Body" Grid.Row="1" ColumnDefinitions="300,*" RowDefinitions="*,0">
+      <Border x:Name="Side" Background="{DynamicResource Panel}">
+        <ScrollViewer>
+          <StackPanel Spacing="14" Margin="16,14">
+            <Button x:Name="OpenButton">
+              <StackPanel Orientation="Horizontal" Spacing="10"><local:StrokeIcon Kind="photo" /><TextBlock Text="Bild öffnen" VerticalAlignment="Center" /></StackPanel>
+            </Button>
+            <StackPanel Spacing="6">
+              <TextBlock Text="Was zeigt das Bild?" FontSize="15" FontWeight="SemiBold" />
+              <ListBox x:Name="MotifBox" Classes="seg even" SelectedIndex="0" AutomationProperties.Name="Bildtyp">
+                <ListBoxItem Content="Grafik" /><ListBoxItem Content="Zeichnung" /><ListBoxItem Content="Foto" />
+              </ListBox>
+              <TextBlock x:Name="MotifHint" Classes="dim" />
+            </StackPanel>
+            <StackPanel Spacing="6">
+              <TextBlock Text="Höchstlänge" FontSize="15" FontWeight="SemiBold" />
+              <ListBox x:Name="LengthBox" Classes="seg even" SelectedIndex="2" AutomationProperties.Name="Höchstlänge">
+                <ListBoxItem Content="Kurz" /><ListBoxItem Content="Mittel" /><ListBoxItem Content="Voll" />
+              </ListBox>
+              <TextBlock x:Name="LengthHint" Classes="dim" />
+            </StackPanel>
+            <Button x:Name="ConvertButton" Content="In SVG umwandeln" Classes="accent" MinHeight="52" FontSize="16" IsEnabled="False" />
+            <StackPanel x:Name="JobPanel" Spacing="8" IsVisible="False">
+              <TextBlock x:Name="JobText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <ProgressBar IsIndeterminate="{Binding #JobPanel.IsVisible}" Height="6" MinWidth="0" CornerRadius="3" />
+              <TextBlock x:Name="JobDetail" Classes="dim" />
+              <Button x:Name="CancelButton" Content="Abbrechen" />
+            </StackPanel>
+            <StackPanel x:Name="ResultPanel" Spacing="8" IsVisible="False">
+              <Separator />
+              <TextBlock x:Name="ResultText" Classes="dim" FontSize="14" />
+              <Button x:Name="SaveSvg" Classes="accent">
+                <StackPanel Orientation="Horizontal" Spacing="10"><local:StrokeIcon Kind="save" /><TextBlock Text="SVG speichern" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <Button x:Name="SavePng" Content="Als PNG speichern" />
+              <Button x:Name="VariantButton" Content="Neue Variante" ToolTip.Tip="Dasselbe Bild noch einmal, mit etwas Zufall" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Grid x:Name="Main" Grid.Column="1" RowDefinitions="*,Auto">
+        <local:CompareView x:Name="View" IsVisible="False" />
+        <StackPanel x:Name="Welcome" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" Width="320">
+          <TextBlock Text="Aus einem Bild wird eine SVG-Datei" FontSize="24" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" />
+          <TextBlock x:Name="WelcomeHint" Classes="dim" FontSize="15" TextAlignment="Center" Margin="0,0,0,10" />
+          <Button x:Name="WelcomeOpen" Content="Bild öffnen" Classes="accent" MinHeight="54" FontSize="17" />
+          <Button x:Name="WelcomeServer" Content="Server einrichten" Background="{DynamicResource Panel}" MinHeight="54" FontSize="17" />
+        </StackPanel>
+
+        <!-- Verlauf -->
+        <Border x:Name="HistoryPanel" Grid.Row="1" Background="{DynamicResource Panel}" Margin="1,0,0,0" IsVisible="False">
+          <ListBox x:Name="History" Background="Transparent" Padding="8" Height="104" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Verlauf">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem"><Setter Property="Padding" Value="6" /></Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:HistoryRow">
+                <Border Width="76" Height="72" CornerRadius="6" Background="White" ClipToBounds="True" ToolTip.Tip="{Binding Label}">
+                  <Image Source="{Binding Thumb}" Stretch="Uniform" />
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+
+        <Border x:Name="StatusPill" Classes="float" Padding="18,10" MaxWidth="640" Margin="12,24,12,0" VerticalAlignment="Top" IsHitTestVisible="False" IsVisible="False">
+          <TextBlock x:Name="Status" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" />
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- Server -->
+    <Border x:Name="ServerPanel" Grid.RowSpan="2" Classes="shade" IsVisible="False">
+      <Border Classes="dialog" MaxWidth="520" Margin="12,20" VerticalAlignment="Center">
+        <ScrollViewer>
+          <StackPanel Spacing="12">
+            <TextBlock Text="Server einrichten" FontSize="18" FontWeight="Bold" />
+            <TextBlock Classes="dim" FontSize="14" Text="Adresse von SwarmUI (mit ComfyUI-Backend) oder von ComfyUI selbst." />
+            <TextBox x:Name="ServerInput" PlaceholderText="z. B. 192.168.1.20:7801" MinHeight="46" VerticalContentAlignment="Center" AutomationProperties.Name="Serveradresse" />
+            <TextBlock x:Name="ServerText" FontSize="15" TextWrapping="Wrap" IsVisible="False" />
+            <StackPanel x:Name="SetupHelp" Spacing="8" IsVisible="False">
+              <Button x:Name="NodeLink" Content="Anleitung der Node auf GitHub" />
+              <Button x:Name="ModelLink" Content="Modell bei Hugging Face (6,7 GB)" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,8,*">
+              <Button x:Name="ServerCheck" Content="Verbinden" Classes="accent" />
+              <Button x:Name="ServerClose" Grid.Column="2" Content="Schließen" />
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Border>
+
+    <!-- Rückfrage -->
+    <Border x:Name="AskPanel" Grid.RowSpan="2" Classes="shade" IsVisible="False">
+      <Border Classes="dialog" MaxWidth="480" Margin="12" VerticalAlignment="Center">
+        <StackPanel Spacing="16">
+          <TextBlock x:Name="AskText" TextWrapping="Wrap" FontSize="16" />
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button x:Name="AskYes" Classes="accent" MinWidth="120" />
+            <Button x:Name="AskNo" Content="Nein" MinWidth="120" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Neue Version -->
+    <Border x:Name="UpdatePanel" Grid.RowSpan="2" Classes="shade" IsVisible="False" ZIndex="1">
+      <Border Classes="dialog" MaxWidth="500" Margin="12,20" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,*,Auto,Auto,Auto">
+          <TextBlock x:Name="UpdateTitle" FontSize="18" FontWeight="Bold" />
+          <ScrollViewer Grid.Row="1" MaxHeight="280" Margin="0,12">
+            <TextBlock x:Name="UpdateNotes" FontSize="15" TextWrapping="Wrap" Margin="0,0,14,0" />
+          </ScrollViewer>
+          <TextBlock x:Name="UpdateHint" Grid.Row="2" Classes="dim" />
+          <ProgressBar x:Name="UpdateBar" Grid.Row="3" Minimum="0" Maximum="1" Height="8" MinWidth="0" CornerRadius="4" Margin="0,12,0,0" IsVisible="False" />
+          <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button x:Name="UpdateStart" Content="Jetzt aktualisieren" Classes="accent" Padding="16,0" />
+            <Button x:Name="UpdateLater" Content="Später" MinWidth="110" />
+            <Button x:Name="UpdateSkip" Content="Überspringen" MinWidth="110" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>

@@ -1,0 +1,182 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using SkiaSharp;
+using VektorStudio.App;
+using VektorStudio.Core;
+
+namespace VektorStudio.Tests;
+
+public static class HeadlessApp
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<VektorStudio.App.App>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont();
+}
+
+/// <summary>Oberfläche ohne Bildschirm. VEKTORSTUDIO_BILDER = Ordner für Bildschirmfotos.</summary>
+public sealed class ViewTests : IDisposable
+{
+    private static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+    private readonly string _dir = Directory.CreateTempSubdirectory("vektorstudio-test").FullName;
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    // Func<Task<T>> statt Func<Task>: sonst wartet Dispatch nicht auf das Ende und verschluckt Fehler
+    internal static Task Run(Func<Task> test) => Session.Dispatch(async () => { await test(); return true; }, CancellationToken.None);
+
+    internal static byte[] TestImage()
+    {
+        using var bmp = new SKBitmap(600, 400);
+        using (var c = new SKCanvas(bmp))
+        using (var paint = new SKPaint { IsAntialias = true })
+        {
+            c.Clear(new SKColor(120, 180, 230));
+            paint.Color = new SKColor(60, 140, 60); c.DrawRect(0, 280, 600, 120, paint);
+            paint.Color = new SKColor(200, 30, 40); c.DrawCircle(220, 240, 90, paint);
+        }
+        using var data = bmp.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    internal static void Shot(Window w, string name)
+    {
+        var frame = w.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (Environment.GetEnvironmentVariable("VEKTORSTUDIO_BILDER") is { Length: > 0 } dir) frame.Save(Path.Combine(dir, name + ".png"), new PngBitmapEncoderOptions());
+    }
+
+    private static async Task Until(Func<bool> done, string what)
+    {
+        for (int i = 0; i < 500; i++) { if (done()) return; await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
+        Assert.Fail("Kam nicht: " + what);
+    }
+
+    private static T Get<T>(MainView v, string name) where T : Control => v.FindControl<T>(name)!;
+    private static void Click(MainView v, string name) => Get<Button>(v, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private (MainView, Window) Open(AppStore store, int w = 1200, int h = 760)
+    {
+        var main = new MainView(store) { PollInterval = TimeSpan.FromMilliseconds(20) };
+        var win = new Window { Width = w, Height = h, Content = main };
+        win.Show();
+        main.Start();
+        return (main, win);
+    }
+
+    [Fact]
+    public Task Vom_Server_bis_zum_Verlauf() => Run(async () =>
+    {
+        using var f = new FakeComfy { HasNode = false };
+        var store = new AppStore(_dir);
+        var (main, win) = Open(store);
+        Shot(win, "0-start");
+        Click(main, "WelcomeServer");
+        Get<TextBox>(main, "ServerInput").Text = f.Url[7..];
+        Click(main, "ServerCheck");
+        await Until(() => Get<StackPanel>(main, "SetupHelp").IsVisible, "Hinweis auf fehlende Node");
+        Shot(win, "1-node-fehlt");
+        f.HasNode = true;
+        Click(main, "ServerCheck");
+        await Until(() => Get<TextBlock>(main, "ServerText").Text!.Contains("kann losgehen"), "Verbindung");
+        Click(main, "ServerClose");
+        Assert.Equal(f.Url, new AppStore(_dir).Settings.Server);
+
+        await main.OpenAsync(new MemoryStream(TestImage()), "ball.png");
+        Shot(win, "2-bild");
+        Click(main, "ConvertButton");
+        await Until(() => store.Settings.Pending != null, "gemerkter Auftrag");
+        Assert.True(main.IsRunning);
+        f.Job = FakeComfy.State.Running;
+        await f.SendPreviewAsync(FakeComfy.Svg);
+        await Until(() => Get<CompareView>(main, "View").Svg != null, "Vorschau");
+        Assert.Null(main.CurrentSvg);
+        Shot(win, "3-vorschau");
+        f.Job = FakeComfy.State.Done;
+        await Until(() => !main.IsRunning, "Ergebnis");
+        Assert.Contains("<circle", main.CurrentSvg);
+        Assert.Null(store.Settings.Pending);
+        Assert.Single(store.List());
+
+        var view = Get<CompareView>(main, "View");
+        Get<ListBox>(main, "ModeBox").SelectedIndex = 1;
+        Shot(win, "4-vergleich");
+        var center = view.TranslatePoint(new Point(view.Bounds.Width / 2, view.Bounds.Height / 2), win)!.Value;
+        win.MouseDown(center, MouseButton.Left); win.MouseMove(center + new Vector(-150, 0)); win.MouseUp(center + new Vector(-150, 0), MouseButton.Left);
+        Assert.InRange(view.Split, 0.2, 0.4);
+        for (int i = 0; i < 5; i++) win.MouseWheel(center, new Vector(0, 1));
+        Assert.True(view.Zoom > 2);
+        Click(main, "FitButton");
+        Assert.Equal(1, view.Zoom);
+
+        Get<ListBox>(main, "DesignBox").SelectedIndex = 2;
+        win.Width = 400; win.Height = 860;
+        await Task.Delay(50); Dispatcher.UIThread.RunJobs();
+        Shot(win, "5-handy-dunkel");
+        win.Close();
+
+        // Neustart: Verlauf ist da und lässt sich öffnen und löschen
+        (main, win) = Open(new AppStore(_dir));
+        Get<ListBox>(main, "History").SelectedIndex = 0;
+        Assert.Contains("<circle", main.CurrentSvg);
+        Click(main, "DeleteResult");
+        Assert.True(Get<Border>(main, "AskPanel").IsVisible);
+        Click(main, "AskYes");
+        await Until(() => main.CurrentSvg == null, "Löschen");
+        Assert.Empty(new AppStore(_dir).List());
+        Get<ListBox>(main, "DesignBox").SelectedIndex = 0;
+        win.Close();
+    });
+
+    [Fact]
+    public Task Auftrag_übersteht_einen_Neustart_und_Abbrechen_räumt_auf() => Run(async () =>
+    {
+        using var f = new FakeComfy();
+        var store = new AppStore(_dir);
+        store.Settings.Server = f.Url;
+        var (main, win) = Open(store);
+        await main.OpenAsync(new MemoryStream(TestImage()), "ball.png");
+        Click(main, "ConvertButton");
+        await Until(() => store.Settings.Pending != null, "gemerkter Auftrag");
+        main.Stop();
+        await Until(() => !main.IsRunning, "Ende der Ansicht");
+        Assert.DoesNotContain(f.Posts, p => p.StartsWith("queue"));
+        win.Close();
+
+        f.Job = FakeComfy.State.Done;
+        (main, win) = Open(store = new AppStore(_dir));
+        await Until(() => main.CurrentSvg != null, "Ergebnis nach Neustart");
+        Assert.Equal("ball", store.List().Single().Name);
+
+        f.Job = FakeComfy.State.Running;
+        Click(main, "VariantButton");
+        await Until(() => store.Settings.Pending != null, "zweiter Auftrag");
+        Assert.True(f.Prompt!["prompt"]!["3"]!["inputs"]!["temperature"]!.GetValue<double>() >= 0.3);
+        Click(main, "CancelButton");
+        await Until(() => !main.IsRunning && f.Posts.Any(p => p.StartsWith("interrupt")), "Abbruch");
+        Assert.Null(store.Settings.Pending);
+        Assert.Single(store.List());
+
+        f.Job = FakeComfy.State.Error;
+        Click(main, "ConvertButton");
+        await Until(() => Get<TextBlock>(main, "Status").Text!.Contains("keine brauchbare SVG"), "Fehlermeldung");
+        Assert.False(main.IsRunning);
+        win.Close();
+    });
+
+    [Fact]
+    public Task Kaputtes_Bild_und_PNG() => Run(async () =>
+    {
+        var main = new MainView();
+        var win = new Window { Width = 800, Height = 600, Content = main };
+        win.Show();
+        await main.OpenAsync(new MemoryStream([1, 2, 3]), "x.png");
+        Assert.Contains("nicht lesen", Get<TextBlock>(main, "Status").Text);
+        win.Close();
+        using var png = SKBitmap.Decode(SvgImage.Load(SvgText.Clean(FakeComfy.Svg))!.ToPng(1200));
+        Assert.Equal((1200, 800), (png.Width, png.Height));
+        Assert.Equal(new SKColor(0xc8, 0x1e, 0x28), png.GetPixel(440, 468));
+    });
+}

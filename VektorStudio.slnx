@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/VektorStudio.Core/VektorStudio.Core.csproj" />
+  <Project Path="src/VektorStudio.App/VektorStudio.App.csproj" />
+  <Project Path="src/VektorStudio.Desktop/VektorStudio.Desktop.csproj" />
+  <Project Path="src/VektorStudio.Android/VektorStudio.Android.csproj" />
+  <Project Path="tests/VektorStudio.Tests/VektorStudio.Tests.csproj" />
+</Solution>

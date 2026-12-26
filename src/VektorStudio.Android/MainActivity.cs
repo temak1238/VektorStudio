@@ -1,0 +1,69 @@
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+using Android.OS;
+using Android.Provider;
+using Android.Runtime;
+using AndroidX.Core.View;
+using Avalonia;
+using Avalonia.Android;
+
+namespace VektorStudio.Droid;
+
+[Activity(Label = "VektorStudio", Theme = "@style/VektorStudio", Icon = "@drawable/icon", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.UiMode | ConfigChanges.Density)]
+[IntentFilter([Intent.ActionSend], Categories = [Intent.CategoryDefault], DataMimeType = "image/*", Label = "In SVG umwandeln")]
+public class MainActivity : AvaloniaMainActivity
+{
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+        VektorStudio.App.App.DarkChanged += ShowBars;
+        ShowBars(VektorStudio.App.App.IsDark);
+        // Nach einem Neuaufbau der Ansicht nicht noch einmal öffnen
+        if (savedInstanceState == null) OpenShared(Intent);
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        OpenShared(intent);
+    }
+
+    protected override void OnDestroy()
+    {
+        VektorStudio.App.App.DarkChanged -= ShowBars;
+        base.OnDestroy();
+    }
+
+    /// <summary>Bild aus „Teilen“ einer anderen App.</summary>
+    private void OpenShared(Intent? intent)
+    {
+        if (intent?.Action != Intent.ActionSend || intent.ClipData?.GetItemAt(0)?.Uri is not { Scheme: "content" } uri || ContentResolver is not { } resolver) return;
+        try
+        {
+            string name = "Bild";
+            using (var c = resolver.Query(uri, [IOpenableColumns.DisplayName], null, null, null))
+                if (c?.MoveToFirst() == true && c.GetString(0) is { Length: > 0 } n) name = n;
+            using var stream = resolver.OpenInputStream(uri);
+            if (stream == null) return;
+            using var mem = new MemoryStream();
+            stream.CopyTo(mem);
+            VektorStudio.App.App.OpenShared(mem.ToArray(), name);
+        }
+        catch (Exception e) when (e is IOException or Java.Lang.Exception) { Android.Widget.Toast.MakeText(this, "Das Bild lässt sich nicht öffnen.", Android.Widget.ToastLength.Long)?.Show(); }
+    }
+
+    /// <summary>Uhr und Akku auf hellem Grund dunkel zeichnen und umgekehrt.</summary>
+    private void ShowBars(bool dark)
+    {
+        if (Window is not { } w || WindowCompat.GetInsetsController(w, w.DecorView) is not { } bars) return;
+        bars.AppearanceLightStatusBars = bars.AppearanceLightNavigationBars = !dark;
+    }
+}
+
+[Application]
+public class MainApplication(nint handle, JniHandleOwnership transfer) : AvaloniaAndroidApplication<VektorStudio.App.App>(handle, transfer)
+{
+    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder) => base.CustomizeAppBuilder(builder).WithInterFont();
+}

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <RootNamespace>VektorStudio.Droid</RootNamespace>
+    <AssemblyName>VektorStudio.Droid</AssemblyName>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <!-- Für den Emulator: -p:VektorStudioEmulator=true -->
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(VektorStudioEmulator)' == 'true'">android-x64</RuntimeIdentifiers>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <ApplicationId>de.vektorstudio.app</ApplicationId>
+    <ApplicationTitle>VektorStudio</ApplicationTitle>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <!-- Major*1000000 + Minor*1000 + Patch -->
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Major), 1000000)), $([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Minor), 1000)), $([System.Version]::Parse('$(Version)').Build)))))</ApplicationVersion>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' And Exists('C:\Android\Sdk')">C:\Android\Sdk</AndroidSdkDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Android" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../VektorStudio.App/VektorStudio.App.csproj" />
+  </ItemGroup>
+  <!-- Release immer mit demselben Schlüssel signieren, sonst lässt sich ein Update nicht über die alte Version
+       installieren. Schlüssel und Kennwort liegen außerhalb des Repos. Fehlen sie, gilt der Debug-Schlüssel des Rechners;
+       build/Publish-GitHub.ps1 veröffentlicht so eine APK nicht. -->
+  <PropertyGroup>
+    <VektorStudioSigningProps Condition="'$(VektorStudioSigningProps)' == ''">$(MSBuildThisFileDirectory)../../../Auth/VektorStudio-release.props</VektorStudioSigningProps>
+  </PropertyGroup>
+  <Import Project="$(VektorStudioSigningProps)" Condition="'$(Configuration)' == 'Release' And Exists('$(VektorStudioSigningProps)')" />
+</Project>

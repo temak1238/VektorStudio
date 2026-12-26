@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Internet nur für den eigenen SwarmUI-Server; usesCleartextTraffic, weil er im Heimnetz über http:// läuft.
+     Bilder kommen über die Dateiauswahl oder „Teilen“, deshalb keine Speicher-Berechtigung. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:label="VektorStudio" android:icon="@drawable/icon" android:largeHeap="true" android:usesCleartextTraffic="true" android:allowBackup="false" />
+</manifest>
